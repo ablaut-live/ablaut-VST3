@@ -40,7 +40,10 @@ juce_add_plugin(Ablaut
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     VST3_CATEGORIES Fx Network
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/resources/ablaut-logo.png"
     COPY_PLUGIN_AFTER_BUILD FALSE)
+
+juce_add_binary_data(AblautAssets SOURCES resources/ablaut-mark.png)
 
 target_sources(Ablaut PRIVATE
     plugin/PluginProcessor.cpp
@@ -59,6 +62,7 @@ target_compile_definitions(Ablaut PUBLIC
 
 target_link_libraries(Ablaut
     PRIVATE
+        AblautAssets
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags

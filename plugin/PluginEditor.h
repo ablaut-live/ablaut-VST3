@@ -38,6 +38,8 @@ private:
   };
 
   AblautProcessor& proc;
+  juce::LookAndFeel_V4 lookAndFeel;
+  juce::Image logo;
   int shownMode = -1, shownLayout = -1;
 
   juce::Label modeLabel{{}, "Mode"}, layoutLabel{{}, "Languages"};

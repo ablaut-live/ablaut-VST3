@@ -1,8 +1,18 @@
 #include "PluginEditor.h"
 
+#include <BinaryData.h>
+
 namespace {
-const juce::Colour kBg(0xff14161a), kPanel(0xff1e2127), kText(0xffe8e8ea), kMuted(0xff9aa0a8);
-const juce::Colour kSend(0xff2fb36b), kReturn(0xff3d8bfd), kWarn(0xffe0a030), kBad(0xffe05050);
+// ablaut brand colours, taken from the app icon.
+const juce::Colour kBg(0xff0f2d25);      // icon background
+const juce::Colour kPanel(0xff163b31);   // fields, meters
+const juce::Colour kRule(0xff1f4a3e);    // dividers, outlines
+const juce::Colour kText(0xffe8f3ee), kMuted(0xff8fb5a6);
+const juce::Colour kTeal(0xff187a67);    // the "a"
+const juce::Colour kSend(0xff63b54b);    // the "u" green: sending, connected
+const juce::Colour kReturn(0xff25b3e3);  // the wave blue: receiving
+const juce::Colour kDeepBlue(0xff00619d);
+const juce::Colour kWarn(0xffe0a030), kBad(0xffe05a50);
 
 constexpr int kLabelW = 110;
 constexpr int kPasswordW = 130;
@@ -45,6 +55,27 @@ void AblautEditor::Meter::paint(juce::Graphics& g) {
 }
 
 AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), proc(p) {
+  using LF = juce::LookAndFeel_V4;
+  lookAndFeel.setColourScheme(LF::ColourScheme(kBg, kPanel, kPanel, kRule, kText, kTeal, juce::Colours::white, kTeal,
+                                               kText));
+  lookAndFeel.setColour(juce::ComboBox::backgroundColourId, kPanel);
+  lookAndFeel.setColour(juce::ComboBox::outlineColourId, kRule);
+  lookAndFeel.setColour(juce::ComboBox::arrowColourId, kSend);
+  lookAndFeel.setColour(juce::PopupMenu::backgroundColourId, kPanel);
+  lookAndFeel.setColour(juce::PopupMenu::highlightedBackgroundColourId, kTeal);
+  lookAndFeel.setColour(juce::TextButton::buttonColourId, kTeal);
+  lookAndFeel.setColour(juce::TextButton::buttonOnColourId, kSend);
+  lookAndFeel.setColour(juce::ToggleButton::tickColourId, kSend);
+  lookAndFeel.setColour(juce::ToggleButton::tickDisabledColourId, kMuted);
+  lookAndFeel.setColour(juce::Slider::backgroundColourId, kPanel);
+  lookAndFeel.setColour(juce::Slider::trackColourId, kReturn);
+  lookAndFeel.setColour(juce::Slider::thumbColourId, kText);
+  lookAndFeel.setColour(juce::Slider::textBoxOutlineColourId, kRule);
+  lookAndFeel.setColour(juce::Slider::textBoxBackgroundColourId, kPanel);
+  lookAndFeel.setColour(juce::TextEditor::highlightColourId, kTeal);
+  lookAndFeel.setColour(juce::CaretComponent::caretColourId, kSend);
+  setLookAndFeel(&lookAndFeel);
+  logo = juce::ImageCache::getFromMemory(BinaryData::ablautmark_png, BinaryData::ablautmark_pngSize);
   auto styleLabel = [this](juce::Label& l) {
     l.setColour(juce::Label::textColourId, kMuted);
     l.setFont(juce::FontOptions(13.0f));
@@ -53,7 +84,8 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
   auto styleEditor = [this](juce::TextEditor& t, const juce::String& hint, bool secret) {
     t.setColour(juce::TextEditor::backgroundColourId, kPanel);
     t.setColour(juce::TextEditor::textColourId, kText);
-    t.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+    t.setColour(juce::TextEditor::outlineColourId, kRule);
+    t.setColour(juce::TextEditor::focusedOutlineColourId, kSend);
     t.setTextToShowWhenEmpty(hint, kMuted);
     if (secret)
       t.setPasswordCharacter((juce::juce_wchar)0x2022);
@@ -69,7 +101,7 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
   for (int i = 0; i < 2; ++i) {
     auto& ui = lanes[(size_t)i];
     ui.title.setFont(juce::FontOptions(12.0f, juce::Font::bold));
-    ui.title.setColour(juce::Label::textColourId, kText);
+    ui.title.setColour(juce::Label::textColourId, kSend);
     addAndMakeVisible(ui.title);
     styleLabel(ui.sendLabel);
     styleLabel(ui.returnLabel);
@@ -117,7 +149,6 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
   for (auto* sl : {&returnGain, &inputGain, &bufferMs}) {
     sl->setSliderStyle(juce::Slider::LinearHorizontal);
     sl->setTextBoxStyle(juce::Slider::TextBoxRight, false, 70, 20);
-    sl->setColour(juce::Slider::trackColourId, kReturn);
     addAndMakeVisible(sl);
   }
 
@@ -134,7 +165,10 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
   startTimerHz(30);
 }
 
-AblautEditor::~AblautEditor() { applySettings(); }
+AblautEditor::~AblautEditor() {
+  applySettings();
+  setLookAndFeel(nullptr);
+}
 
 void AblautEditor::applySettings() {
   for (int i = 0; i < 2; ++i) {
@@ -213,28 +247,31 @@ void AblautEditor::timerCallback() {
 
 void AblautEditor::paint(juce::Graphics& g) {
   g.fillAll(kBg);
-  g.setColour(kText);
-  g.setFont(juce::FontOptions(20.0f, juce::Font::bold));
-  g.drawText("ablaut", 16, 14, 80, 28, juce::Justification::centredLeft);
+  if (logo.isValid())
+    g.drawImage(logo, juce::Rectangle<float>(12.0f, 10.0f, 56.0f, 44.0f), juce::RectanglePlacement::centred);
 
-  // Thin rule above each lane block.
-  g.setColour(kPanel);
+  // Divider under the header and above each lane block, wave-blue to green.
+  auto rule = [&g](juce::Rectangle<int> r) {
+    g.setGradientFill(juce::ColourGradient(kReturn.withAlpha(0.7f), (float)r.getX(), 0.0f, kSend.withAlpha(0.15f),
+                                           (float)r.getRight(), 0.0f, false));
+    g.fillRect(r);
+  };
   for (int i = 0; i < proc.numActiveLanes(); ++i)
-    g.fillRect(lanes[(size_t)i].title.getBounds().withHeight(1).translated(0, -4));
+    rule(lanes[(size_t)i].title.getBounds().withHeight(1).translated(0, -5));
 }
 
 void AblautEditor::resized() {
   auto r = getLocalBounds().reduced(16);
 
   auto top = r.removeFromTop(32);
-  top.removeFromLeft(84);
+  top.removeFromLeft(70);
   connectButton.setBounds(top.removeFromRight(110).reduced(0, 2));
   modeLabel.setBounds(top.removeFromLeft(42));
   modeBox.setBounds(top.removeFromLeft(140).reduced(0, 3));
   top.removeFromLeft(10);
   layoutLabel.setBounds(top.removeFromLeft(70));
   layoutBox.setBounds(top.removeFromLeft(150).reduced(0, 3));
-  autoConnect.setBounds(r.removeFromTop(26).withTrimmedLeft(84));
+  autoConnect.setBounds(r.removeFromTop(26).withTrimmedLeft(70));
   r.removeFromTop(8);
 
   const int lanesShown = proc.numActiveLanes();
