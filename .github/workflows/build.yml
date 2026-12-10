@@ -1,0 +1,53 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch JUCE and LiveKit SDK
+        shell: pwsh
+        run: ./scripts/fetch-deps.ps1
+
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Smoke test (load bridge and LiveKit from the bundle)
+        shell: pwsh
+        run: ./build/Release/bridge_smoke.exe "$PWD\build\Ablaut_artefacts\Release\VST3\Ablaut.vst3\Contents\x86_64-win"
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = "dist/Ablaut-vMix-windows-x64"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item -Recurse build/Ablaut_artefacts/Release/VST3/Ablaut.vst3 $out/
+          New-Item -ItemType Directory -Force $out/Standalone | Out-Null
+          Copy-Item build/Ablaut_artefacts/Release/Standalone/* $out/Standalone/
+          Copy-Item README.md, LICENSE $out/
+          Compress-Archive -Path "$out/*" -DestinationPath dist/Ablaut-vMix-windows-x64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ablaut-vMix-windows-x64
+          path: dist/Ablaut-vMix-windows-x64.zip
+
+      - name: Attach to GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/Ablaut-vMix-windows-x64.zip --title "${{ github.ref_name }}" --generate-notes
