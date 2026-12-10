@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <chrono>
 #include <thread>
 #include <vector>
 
@@ -16,9 +17,23 @@ static void onState(void*, int link, int state, const char* msg) {
   std::printf("  [%s] state=%d %s\n", link == ABLAUT_LINK_SEND ? "send" : "return", state, msg ? msg : "");
 }
 static int g_frames = 0;
-static void onAudio(void*, const int16_t*, int rate, int ch, int n) {
+static long long g_samples = 0, g_crossings = 0;
+static double g_energy = 0;
+static int g_lastSign = 0, g_rate = 0;
+static void onAudio(void*, const int16_t* s, int rate, int ch, int n) {
   if (g_frames++ % 100 == 0)
     std::printf("  [return] audio %d Hz x%d, %d samples\n", rate, ch, n);
+  g_rate = rate;
+  for (int i = 0; i < n; ++i) {
+    const int v = s[i * ch];
+    g_energy += (double)v * v;
+    const int sign = v > 200 ? 1 : (v < -200 ? -1 : 0);
+    if (sign != 0 && g_lastSign != 0 && sign != g_lastSign)
+      ++g_crossings;
+    if (sign != 0)
+      g_lastSign = sign;
+  }
+  g_samples += n;
 }
 
 int main(int argc, char** argv) {
@@ -50,7 +65,12 @@ int main(int argc, char** argv) {
   std::printf("created bridge (LiveKit initialised)\n");
 
   if (argc >= 4) {
-    // Real server: publish a 440 Hz tone for 10 s and also listen in the same room.
+    // Real server: publish a 440 Hz tone for 10 s; with a listener token for
+    // the same room, also receive it back and check the frequency.
+    if (argc >= 6 && !ablaut_connect_return(b, argv[4], argv[5])) {
+      std::printf("FAIL: return connect\n");
+      return 1;
+    }
     if (!ablaut_connect_send(b, argv[2], argv[3], 48000, 1, "smoke")) {
       std::printf("FAIL: send connect\n");
       return 1;
@@ -63,6 +83,18 @@ int main(int argc, char** argv) {
         phase += 2 * 3.14159265358979 * 440 / 48000;
       }
       ablaut_send_frame(b, frame.data(), 480);
+      std::this_thread::sleep_for(std::chrono::milliseconds(9));
+    }
+    if (argc >= 6) {
+      const double secs = g_rate ? (double)g_samples / g_rate : 0;
+      const double hz = secs > 0 ? g_crossings / 2.0 / secs : 0;
+      const double rms = g_samples ? std::sqrt(g_energy / g_samples) : 0;
+      std::printf("received %.1f s of audio, ~%.0f Hz, rms %.0f\n", secs, hz, rms);
+      if (secs < 3 || hz < 400 || hz > 480) {
+        std::printf("FAIL: tone did not come back\n");
+        ablaut_destroy(b);
+        return 1;
+      }
     }
   } else {
     std::printf("connecting to a closed port, expecting a clean failure...\n");
