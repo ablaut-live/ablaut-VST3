@@ -4,6 +4,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
+
 class AblautEditor : public juce::AudioProcessorEditor, private juce::Timer {
 public:
   explicit AblautEditor(AblautProcessor&);
@@ -15,7 +17,7 @@ public:
 private:
   void timerCallback() override;
   void applySettings();
-  void updateVisibility();
+  void updateLayout();
 
   class Meter : public juce::Component {
   public:
@@ -26,37 +28,36 @@ private:
     float shown = 0.0f;
   };
 
-  AblautProcessor& proc;
-  int shownMode = -1;
+  // Fields and status for one language (one lane).
+  struct LaneUI {
+    juce::Label title;
+    juce::Label sendLabel{{}, "Speaker link"}, returnLabel{{}, "Listener link"};
+    juce::TextEditor sendLink, sendPassword, returnLink, returnPassword;
+    Meter sendMeter, returnMeter;
+    juce::Label sendStatus, returnStatus, bufferInfo;
+  };
 
-  juce::Label modeLabel{{}, "Mode"};
-  juce::ComboBox modeBox;
+  AblautProcessor& proc;
+  int shownMode = -1, shownLayout = -1;
+
+  juce::Label modeLabel{{}, "Mode"}, layoutLabel{{}, "Languages"};
+  juce::ComboBox modeBox, layoutBox;
   juce::TextButton connectButton{"Connect"};
   juce::ToggleButton autoConnect{"Connect when vMix starts"};
 
-  // Send section
-  juce::Label sendHeader{{}, "SEND"};
-  juce::Label sendLabel{{}, "Speaker link"}, passwordLabel{{}, "Speaker password"}, sendSourceLabel{{}, "Send from"};
-  juce::TextEditor sendLink, password;
-  juce::ComboBox sendSourceBox;
-  Meter sendMeter;
-  juce::Label sendStatus;
+  std::array<LaneUI, 2> lanes;
 
-  // Receive section
-  juce::Label returnHeader{{}, "RECEIVE"};
-  juce::Label returnLabel{{}, "Listener link"}, listenerPasswordLabel{{}, "Listener password"},
-      returnToLabel{{}, "Receive to"};
-  juce::TextEditor returnLink, listenerPassword;
-  juce::ComboBox returnToBox;
-  Meter returnMeter;
-  juce::Label returnStatus, bufferInfo;
+  // 1-language routing
+  juce::Label sendSourceLabel{{}, "Send from"}, returnToLabel{{}, "Receive to"};
+  juce::ComboBox sendSourceBox, returnToBox;
+
   juce::Slider returnGain, inputGain, bufferMs;
   juce::Label returnGainLabel{{}, "Receive level"}, inputGainLabel{{}, "Keep input"}, bufferLabel{{}, "Buffer"};
 
   using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
   using ComboAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
   std::unique_ptr<SliderAttachment> returnGainAtt, inputGainAtt, bufferAtt;
-  std::unique_ptr<ComboAttachment> modeAtt, sendSourceAtt, returnToAtt;
+  std::unique_ptr<ComboAttachment> modeAtt, layoutAtt, sendSourceAtt, returnToAtt;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AblautEditor)
 };

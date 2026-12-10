@@ -22,19 +22,22 @@ Get `Ablaut-vMix-windows-x64.zip` from the [Releases](../../releases) page (or f
 
 ## Use
 
-Each plugin instance does one job, chosen with **Mode**:
+Each plugin instance has a **Mode** and a **Languages** layout.
 
 | Mode | What it does | The vMix audio |
 | --- | --- | --- |
-| Send | Publishes this input's (or bus's) audio to an ablaut channel | passes through unchanged |
-| Receive | Plays an ablaut channel into vMix | the received audio replaces the input on the channels picked in "Receive to" |
-| Send + Receive | Both at once on one input | as in Receive |
+| Send | Publishes the audio to ablaut channels | passes through unchanged |
+| Receive | Plays ablaut channels into vMix | received audio replaces the input on the channels it goes to |
+| Send + Receive | Both | as in Receive |
 
-Use as many instances as you need, for example one Send instance on the floor mic and one Receive instance per language on separate inputs or buses.
+| Languages | Channels |
+| --- | --- |
+| 1 language | One speaker link and one listener link. **Send from** picks the L+R mix, Left or Right; **Receive to** picks Both, Left or Right. The side not received to passes through unchanged. |
+| 2 languages (L / R) | Left and right each get their own speaker link and listener link: Left is sent to the left channel's speaker link and the left listener link plays on Left, the same for Right. |
 
-**Send** fields: the channel's speaker link `https://<server>/speak/<event>/<channel>`, the speaker password if it has one, and **Send from**: the L+R mix, or only the left or right channel (for a bus that carries a different language on each side).
+So a bus that carries one language on each side (for example to two VB-Cables) can send both languages to two ablaut channels with one instance, and another instance can bring two languages back, one per side. Use as many instances as you need.
 
-**Receive** fields: the channel's listener link `https://<server>/listen/<event>/<channel>`, the listener password if it has one, and **Receive to**: both channels, or only left or only right (the other side passes through unchanged, so two Receive instances can put two languages on one bus, one per side).
+Links are the ones ablaut shares: speaker links `https://<server>/speak/<event>/<channel>`, listener links `https://<server>/listen/<event>/<channel>`. The password field next to each link is only needed when that channel has one.
 
 | Control | Default | Meaning |
 | --- | --- | --- |
@@ -42,13 +45,13 @@ Use as many instances as you need, for example one Send instance on the floor mi
 | Keep input | off (-60 dB) | How much of the original audio stays under the received audio on the channels it goes to |
 | Buffer | 80 ms | Jitter cushion for received audio. Raise it if the dropout counter climbs |
 
-Press **Connect**. Each section shows its own status and meter. Tick **Connect when vMix starts** and save the vMix preset: the instance then connects by itself whenever vMix opens that preset (set vMix to open the last preset at startup for a hands-free start). Passwords are stored in the vMix preset.
+Press **Connect**. Each link shows its own status and meter. Tick **Connect when vMix starts** and save the vMix preset: the instance then connects by itself whenever vMix opens that preset (set vMix to open the last preset at startup for a hands-free start). Passwords are stored in the vMix preset.
 
-A Receive-only instance can play public channels, or password channels with the listener password. In Send + Receive mode the speaker session also lets it play non-public channels of the same event.
+A link without a speaker session can play public channels, or password channels with the listener password. In Send + Receive mode the speaker session also lets it play non-public channels of the same event.
 
 ## How it works
 
-- `plugin/` is the JUCE plugin. The audio thread only writes to and reads from lock-free FIFOs. A background thread fetches tokens over HTTPS, cuts the send audio into 10 ms frames and hands them to LiveKit.
+- `plugin/` is the JUCE plugin. Each language is an `AblautLane` with its own thread and LiveKit rooms. The audio thread only writes to and reads from lock-free FIFOs. A background thread fetches tokens over HTTPS, cuts the send audio into 10 ms frames and hands them to LiveKit.
 - `bridge/` is a small DLL with a C API around the [LiveKit C++ SDK](https://github.com/livekit/client-sdk-cpp). The plugin loads it from its own bundle folder at runtime, so the LiveKit DLLs are found whatever folder vMix runs from.
 - Send: `POST /api/speaker/verify-password` (if a password is set, keeping the session cookie), then `POST /api/livekit/speaker-token`, then one microphone track published mono at the vMix sample rate, DTX off and RED on like the speaker page.
 - Receive: `POST /api/listener/verify-password` if a listener password is set, then `POST /api/livekit/listener-token` (in Send + Receive mode with `speakerPublishChannelSlug`, so a speaker can monitor other channels of the same event). The newest audio track in the room is played.

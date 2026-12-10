@@ -46,6 +46,7 @@ target_sources(Ablaut PRIVATE
     plugin/PluginProcessor.cpp
     plugin/PluginEditor.cpp
     plugin/AblautClient.cpp
+    plugin/AblautLane.cpp
     plugin/BridgeLoader.cpp)
 
 target_include_directories(Ablaut PRIVATE bridge)
@@ -77,3 +78,9 @@ endforeach()
 
 # --- Smoke test for the bridge loading path ----------------------------------
 add_executable(bridge_smoke tests/bridge_smoke.cpp)
+
+# --- Renders the plugin window to PNG for a visual check -----------------------
+add_executable(editor_snapshot tests/editor_snapshot.cpp)
+target_link_libraries(editor_snapshot PRIVATE Ablaut)
+target_include_directories(editor_snapshot PRIVATE $<TARGET_PROPERTY:Ablaut,INCLUDE_DIRECTORIES>)
+target_compile_definitions(editor_snapshot PRIVATE $<TARGET_PROPERTY:Ablaut,COMPILE_DEFINITIONS>)
