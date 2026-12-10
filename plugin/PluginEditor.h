@@ -37,8 +37,19 @@ private:
     juce::Label sendStatus, returnStatus, bufferInfo;
   };
 
+  // Opens dropdown menus inside the plugin window. As separate desktop
+  // windows they showed up blank in vMix.
+  struct AblautLookAndFeel : juce::LookAndFeel_V4 {
+    juce::PopupMenu::Options getOptionsForComboBoxPopupMenu(juce::ComboBox& box, juce::Label& label) override {
+      auto options = juce::LookAndFeel_V4::getOptionsForComboBoxPopupMenu(box, label);
+      if (auto* editor = box.findParentComponentOfClass<juce::AudioProcessorEditor>())
+        options = options.withParentComponent(editor);
+      return options;
+    }
+  };
+
   AblautProcessor& proc;
-  juce::LookAndFeel_V4 lookAndFeel;
+  AblautLookAndFeel lookAndFeel;
   juce::Image logo;
   int shownMode = -1, shownLayout = -1;
 

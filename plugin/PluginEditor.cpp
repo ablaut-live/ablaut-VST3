@@ -66,6 +66,8 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
   lookAndFeel.setColour(juce::ComboBox::arrowColourId, kOk);
   lookAndFeel.setColour(juce::PopupMenu::backgroundColourId, kBg);
   lookAndFeel.setColour(juce::PopupMenu::highlightedBackgroundColourId, kTeal);
+  lookAndFeel.setColour(juce::PopupMenu::textColourId, kText);
+  lookAndFeel.setColour(juce::PopupMenu::highlightedTextColourId, kText);
   lookAndFeel.setColour(juce::TextButton::buttonColourId, kTeal);
   lookAndFeel.setColour(juce::TextButton::buttonOnColourId, kSend);
   lookAndFeel.setColour(juce::ToggleButton::tickColourId, kSend);
