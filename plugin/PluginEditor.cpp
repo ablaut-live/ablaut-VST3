@@ -4,11 +4,12 @@
 
 namespace {
 // ablaut brand colours, taken from the app icon and the website header.
-const juce::Colour kBg(0xff1b5741);       // header gradient, green end (top left)
-const juce::Colour kBgBlue(0xff175f88);   // header gradient, blue end (bottom right)
+const juce::Colour kBg(0xff2f5d52);       // header gradient, green end (top left)
+const juce::Colour kBgBlue(0xff2e5a73);   // header gradient, blue end (bottom right)
 const juce::Colour kPanel(0x380a1f1a);    // fields and meters: dark, see-through
 const juce::Colour kRule(0x30ffffff);     // dividers, outlines
-const juce::Colour kText(0xfff4faf7), kMuted(0xffb8d4ca);
+const juce::Colour kText(0xffffffff), kMuted(0xffffffff); // all text white for legibility
+const juce::Colour kHint(0xa6ffffff);    // placeholder text in empty fields
 const juce::Colour kTeal(0xff187a67);    // the "a"
 const juce::Colour kSend(0xff63b54b);    // the "u" green: sending, connected
 const juce::Colour kReturn(0xff25b3e3);  // the wave blue: receiving
@@ -88,7 +89,7 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
     t.setColour(juce::TextEditor::textColourId, kText);
     t.setColour(juce::TextEditor::outlineColourId, kRule);
     t.setColour(juce::TextEditor::focusedOutlineColourId, kSend);
-    t.setTextToShowWhenEmpty(hint, kMuted);
+    t.setTextToShowWhenEmpty(hint, kHint);
     if (secret)
       t.setPasswordCharacter((juce::juce_wchar)0x2022);
     t.onReturnKey = [this] { applySettings(); };
