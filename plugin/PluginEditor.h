@@ -32,6 +32,7 @@ private:
   juce::Label modeLabel{{}, "Mode"};
   juce::ComboBox modeBox;
   juce::TextButton connectButton{"Connect"};
+  juce::ToggleButton autoConnect{"Connect when vMix starts"};
 
   // Send section
   juce::Label sendHeader{{}, "SEND"};

@@ -42,7 +42,7 @@ Use as many instances as you need, for example one Send instance on the floor mi
 | Keep input | off (-60 dB) | How much of the original audio stays under the received audio on the channels it goes to |
 | Buffer | 80 ms | Jitter cushion for received audio. Raise it if the dropout counter climbs |
 
-Press **Connect**. Each section shows its own status and meter. When an instance is connected while vMix saves the preset, it reconnects by itself when the preset is opened again. Passwords are stored in the vMix preset.
+Press **Connect**. Each section shows its own status and meter. Tick **Connect when vMix starts** and save the vMix preset: the instance then connects by itself whenever vMix opens that preset (set vMix to open the last preset at startup for a hands-free start). Passwords are stored in the vMix preset.
 
 A Receive-only instance can play public channels, or password channels with the listener password. In Send + Receive mode the speaker session also lets it play non-public channels of the same event.
 

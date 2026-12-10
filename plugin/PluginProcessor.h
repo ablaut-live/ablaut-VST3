@@ -47,6 +47,7 @@ public:
     juce::String speakerPassword; // optional, stored in the vMix preset
     juce::String returnLink;       // https://host/listen/<event>/<channel>
     juce::String listenerPassword; // optional, for password-protected listener channels
+    bool autoConnect = false;      // connect as soon as vMix loads the preset
   };
   Settings getSettings() const;
   void setSettings(const Settings& s);

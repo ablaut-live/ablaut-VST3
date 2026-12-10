@@ -471,7 +471,7 @@ void AblautProcessor::getStateInformation(juce::MemoryBlock& destData) {
   root.setProperty("returnLink", s.returnLink, nullptr);
   root.setProperty("speakerPassword", s.speakerPassword, nullptr);
   root.setProperty("listenerPassword", s.listenerPassword, nullptr);
-  root.setProperty("connected", wantConnected.load(), nullptr);
+  root.setProperty("autoConnect", s.autoConnect, nullptr);
   if (auto xml = root.createXml())
     copyXmlToBinary(*xml, destData);
 }
@@ -490,9 +490,10 @@ void AblautProcessor::setStateInformation(const void* data, int sizeInBytes) {
   s.returnLink = root.getProperty("returnLink").toString();
   s.speakerPassword = root.getProperty("speakerPassword").toString();
   s.listenerPassword = root.getProperty("listenerPassword").toString();
+  s.autoConnect = (bool)root.getProperty("autoConnect", false);
   setSettings(s);
-  // vMix restores presets on start: reconnect if the plugin was live when saved.
-  if ((bool)root.getProperty("connected", false))
+  // vMix restores the plugin state when it opens a preset.
+  if (s.autoConnect)
     requestConnect();
 }
 

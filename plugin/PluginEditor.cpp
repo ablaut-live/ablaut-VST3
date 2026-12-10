@@ -73,6 +73,11 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
   returnLink.setText(s.returnLink, false);
   listenerPassword.setText(s.listenerPassword, false);
 
+  autoConnect.setColour(juce::ToggleButton::textColourId, kText);
+  autoConnect.setToggleState(s.autoConnect, juce::dontSendNotification);
+  autoConnect.onClick = [this] { applySettings(); };
+  addAndMakeVisible(autoConnect);
+
   connectButton.onClick = [this] {
     if (proc.wantsConnection()) {
       proc.requestDisconnect();
@@ -105,7 +110,7 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
   inputGainAtt = std::make_unique<SliderAttachment>(proc.params, "inputGain", inputGain);
   bufferAtt = std::make_unique<SliderAttachment>(proc.params, "bufferMs", bufferMs);
 
-  setSize(540, 470);
+  setSize(540, 500);
   updateVisibility();
   startTimerHz(30);
 }
@@ -118,6 +123,7 @@ void AblautEditor::applySettings() {
   s.speakerPassword = password.getText();
   s.returnLink = returnLink.getText().trim();
   s.listenerPassword = listenerPassword.getText();
+  s.autoConnect = autoConnect.getToggleState();
   proc.setSettings(s);
 }
 
@@ -169,7 +175,8 @@ void AblautEditor::resized() {
   header.removeFromRight(12);
   modeLabel.setBounds(header.removeFromLeft(44));
   modeBox.setBounds(header.removeFromLeft(160).reduced(0, 3));
-  r.removeFromTop(10);
+  autoConnect.setBounds(r.removeFromTop(24).withTrimmedLeft(90));
+  r.removeFromTop(6);
 
   auto row = [&r](juce::Component& label, juce::Component& c) {
     auto line = r.removeFromTop(26);
