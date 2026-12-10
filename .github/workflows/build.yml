@@ -41,13 +41,23 @@ jobs:
           Copy-Item README.md, LICENSE $out/
           Compress-Archive -Path "$out/*" -DestinationPath dist/Ablaut-vMix-windows-x64.zip
 
+      - name: Installer
+        shell: pwsh
+        run: |
+          $version = if ("${{ github.ref }}" -like "refs/tags/v*") { "${{ github.ref_name }}".Substring(1) } else { "0.1.0-dev" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$version" installer/ablaut.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Move-Item dist/Ablaut-vMix-Setup-*.exe dist/Ablaut-vMix-Setup.exe
+
       - uses: actions/upload-artifact@v4
         with:
           name: Ablaut-vMix-windows-x64
-          path: dist/Ablaut-vMix-windows-x64.zip
+          path: |
+            dist/Ablaut-vMix-windows-x64.zip
+            dist/Ablaut-vMix-Setup.exe
 
       - name: Attach to GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/Ablaut-vMix-windows-x64.zip --title "${{ github.ref_name }}" --generate-notes
+        run: gh release create "${{ github.ref_name }}" dist/Ablaut-vMix-Setup.exe dist/Ablaut-vMix-windows-x64.zip --title "${{ github.ref_name }}" --generate-notes

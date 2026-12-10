@@ -99,7 +99,7 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
     addAndMakeVisible(t);
   };
 
-  for (auto* l : {&modeLabel, &layoutLabel, &sendSourceLabel, &returnToLabel, &returnGainLabel, &inputGainLabel,
+  for (auto* l : {&eventLabel, &modeLabel, &layoutLabel, &sendSourceLabel, &returnToLabel, &returnGainLabel, &inputGainLabel,
                   &bufferLabel})
     styleLabel(*l);
 
@@ -128,6 +128,44 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
     ui.returnLink.setText(s.returnLink, false);
     ui.returnPassword.setText(s.listenerPassword, false);
   }
+
+  styleEditor(eventLink, "https://your-ablaut/listen/<event>", false);
+  eventLink.onReturnKey = [this] { loadChannels(); };
+  eventLink.onFocusLost = [] {};
+  eventStatus.setFont(juce::FontOptions(12.0f));
+  eventStatus.setColour(juce::Label::textColourId, kMuted);
+  addAndMakeVisible(eventStatus);
+  loadButton.onClick = [this] { loadChannels(); };
+  addAndMakeVisible(loadButton);
+
+  for (int i = 0; i < 2; ++i) {
+    auto& ui = lanes[(size_t)i];
+    auto setup = [this](juce::ComboBox& box, juce::TextEditor& link, bool speak) {
+      box.setTextWhenNothingSelected("Channel");
+      box.setTextWhenNoChoicesAvailable("Load channels first");
+      box.onChange = [this, &box, &link, speak] {
+        const int index = box.getSelectedId() - 1;
+        if (index < 0 || index >= channels.size() || !loadedEvent.isValid())
+          return;
+        const auto& ch = channels.getReference(index);
+        link.setText(speak ? loadedEvent.speakLink(ch.slug) : loadedEvent.listenLink(ch.slug), false);
+        applySettings();
+      };
+      addAndMakeVisible(box);
+    };
+    setup(ui.sendChannel, ui.sendLink, true);
+    setup(ui.returnChannel, ui.returnLink, false);
+  }
+
+  // Start from the saved event, or the event of a link already filled in.
+  auto saved = proc.eventLink();
+  if (saved.isEmpty())
+    for (auto* t : {&lanes[0].sendLink, &lanes[0].returnLink})
+      if (const auto e = ablaut::parseEventLink(t->getText()); e.isValid() && saved.isEmpty())
+        saved = e.baseUrl + "/listen/" + e.eventSlug;
+  eventLink.setText(saved, false);
+  if (saved.isNotEmpty())
+    loadChannels();
 
   autoConnect.setColour(juce::ToggleButton::textColourId, kText);
   autoConnect.setToggleState(proc.autoConnect(), juce::dontSendNotification);
@@ -188,6 +226,59 @@ void AblautEditor::applySettings() {
   proc.setAutoConnect(autoConnect.getToggleState());
 }
 
+void AblautEditor::loadChannels() {
+  const auto event = ablaut::parseEventLink(eventLink.getText());
+  if (!event.isValid()) {
+    eventStatus.setText("Not an event link", juce::dontSendNotification);
+    eventStatus.setColour(juce::Label::textColourId, kBad);
+    return;
+  }
+  proc.setEventLink(eventLink.getText().trim());
+  eventStatus.setText("Loading...", juce::dontSendNotification);
+  eventStatus.setColour(juce::Label::textColourId, kWarn);
+  loadButton.setEnabled(false);
+  juce::Component::SafePointer<AblautEditor> safe(this);
+  juce::Thread::launch([safe, event] {
+    auto list = ablaut::fetchChannels(event);
+    juce::MessageManager::callAsync([safe, event, list] {
+      if (safe != nullptr) {
+        safe->loadedEvent = event;
+        safe->showChannels(list);
+      }
+    });
+  });
+}
+
+void AblautEditor::showChannels(const ablaut::ChannelList& list) {
+  loadButton.setEnabled(true);
+  if (!list.ok) {
+    eventStatus.setText(list.error, juce::dontSendNotification);
+    eventStatus.setColour(juce::Label::textColourId, kBad);
+    return;
+  }
+  channels = list.channels;
+  eventStatus.setText(juce::String(channels.size()) + (channels.size() == 1 ? " channel" : " channels"),
+                      juce::dontSendNotification);
+  eventStatus.setColour(juce::Label::textColourId, kOk);
+
+  // Fill each list, and select the channel its link already points to.
+  for (auto& ui : lanes) {
+    auto fill = [this](juce::ComboBox& box, const juce::TextEditor& link, bool speak) {
+      box.clear(juce::dontSendNotification);
+      const auto current = ablaut::parseChannelLink(link.getText());
+      for (int k = 0; k < channels.size(); ++k) {
+        const auto& ch = channels.getReference(k);
+        if (speak ? ch.speakerPage : ch.listenerPage)
+          box.addItem(ch.displayName(), k + 1);
+        if (current.isValid() && current.eventSlug == loadedEvent.eventSlug && current.channelSlug == ch.slug)
+          box.setSelectedId(k + 1, juce::dontSendNotification);
+      }
+    };
+    fill(ui.sendChannel, ui.sendLink, true);
+    fill(ui.returnChannel, ui.returnLink, false);
+  }
+}
+
 void AblautEditor::updateLayout() {
   const int m = proc.getMode(), lay = proc.getLayout();
   if (m == shownMode && lay == shownLayout)
@@ -206,14 +297,15 @@ void AblautEditor::updateLayout() {
     const bool visible = i == 0 || two;
     for (juce::Component* c : std::initializer_list<juce::Component*>{
              &ui.title, &ui.sendLabel, &ui.returnLabel, &ui.sendLink, &ui.sendPassword, &ui.returnLink,
+             &ui.sendChannel, &ui.returnChannel,
              &ui.returnPassword, &ui.sendMeter, &ui.returnMeter, &ui.sendStatus, &ui.returnStatus, &ui.bufferInfo})
       c->setVisible(visible);
     for (juce::Component* c :
-         std::initializer_list<juce::Component*>{&ui.sendLabel, &ui.sendLink, &ui.sendPassword, &ui.sendMeter,
+         std::initializer_list<juce::Component*>{&ui.sendLabel, &ui.sendChannel, &ui.sendLink, &ui.sendPassword, &ui.sendMeter,
                                                  &ui.sendStatus})
       dim(*c, send);
     for (juce::Component* c : std::initializer_list<juce::Component*>{
-             &ui.returnLabel, &ui.returnLink, &ui.returnPassword, &ui.returnMeter, &ui.returnStatus, &ui.bufferInfo})
+             &ui.returnLabel, &ui.returnChannel, &ui.returnLink, &ui.returnPassword, &ui.returnMeter, &ui.returnStatus, &ui.bufferInfo})
       dim(*c, recv);
   }
   for (juce::Component* c :
@@ -227,7 +319,7 @@ void AblautEditor::updateLayout() {
     dim(*c, recv);
 
   const int laneH = 20 + 4 * (kRowH + 4) + 8;
-  setSize(640, 16 + 32 + 30 + laneH * (two ? 2 : 1) + (two ? 0 : kRowH + 6) + 3 * (kRowH + 5) + 16);
+  setSize(640, 16 + 32 + 30 + kRowH + 10 + laneH * (two ? 2 : 1) + (two ? 0 : kRowH + 6) + 3 * (kRowH + 5) + 16);
   resized();
 }
 
@@ -298,15 +390,27 @@ void AblautEditor::resized() {
   layoutBox.setBounds(top.removeFromLeft(150).reduced(0, 3));
   autoConnect.setBounds(r.removeFromTop(26).withTrimmedLeft(70));
   r.removeFromTop(8);
+  {
+    auto line = r.removeFromTop(kRowH);
+    eventLabel.setBounds(line.removeFromLeft(kLabelW));
+    eventStatus.setBounds(line.removeFromRight(110));
+    line.removeFromRight(6);
+    loadButton.setBounds(line.removeFromRight(kPasswordW).reduced(0, 1));
+    line.removeFromRight(6);
+    eventLink.setBounds(line);
+    r.removeFromTop(10);
+  }
 
   const int lanesShown = proc.numActiveLanes();
   for (int i = 0; i < lanesShown; ++i) {
     auto& ui = lanes[(size_t)i];
     ui.title.setBounds(r.removeFromTop(20));
     r.removeFromTop(2);
-    auto linkRow = [&r](juce::Label& label, juce::TextEditor& link, juce::TextEditor& pw) {
+    auto linkRow = [&r](juce::Label& label, juce::ComboBox& channel, juce::TextEditor& link, juce::TextEditor& pw) {
       auto line = r.removeFromTop(kRowH);
       label.setBounds(line.removeFromLeft(kLabelW));
+      channel.setBounds(line.removeFromLeft(140).reduced(0, 1));
+      line.removeFromLeft(6);
       pw.setBounds(line.removeFromRight(kPasswordW));
       line.removeFromRight(6);
       link.setBounds(line);
@@ -322,9 +426,9 @@ void AblautEditor::resized() {
       status.setBounds(line);
       r.removeFromTop(4);
     };
-    linkRow(ui.sendLabel, ui.sendLink, ui.sendPassword);
+    linkRow(ui.sendLabel, ui.sendChannel, ui.sendLink, ui.sendPassword);
     statusRow(ui.sendMeter, ui.sendStatus, nullptr);
-    linkRow(ui.returnLabel, ui.returnLink, ui.returnPassword);
+    linkRow(ui.returnLabel, ui.returnChannel, ui.returnLink, ui.returnPassword);
     statusRow(ui.returnMeter, ui.returnStatus, &ui.bufferInfo);
     r.removeFromTop(8);
   }

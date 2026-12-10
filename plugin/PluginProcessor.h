@@ -46,6 +46,16 @@ public:
   bool autoConnect() const { return autoConnectFlag.load(); }
   void setAutoConnect(bool on) { autoConnectFlag = on; }
 
+  // The event link the channel lists were loaded from.
+  juce::String eventLink() const {
+    const juce::SpinLock::ScopedLockType l(eventLock);
+    return eventLinkText;
+  }
+  void setEventLink(const juce::String& link) {
+    const juce::SpinLock::ScopedLockType l(eventLock);
+    eventLinkText = link;
+  }
+
   void connect();
   void disconnect();
   bool wantsConnection() const { return wantConnected.load(); }
@@ -59,6 +69,8 @@ private:
 
   std::array<std::unique_ptr<AblautLane>, 2> lanes;
   std::atomic<bool> wantConnected{false}, autoConnectFlag{false};
+  mutable juce::SpinLock eventLock;
+  juce::String eventLinkText;
 
   juce::AudioParameterChoice* mode = nullptr;
   juce::AudioParameterChoice* layout = nullptr;

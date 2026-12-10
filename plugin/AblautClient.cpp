@@ -30,6 +30,73 @@ ChannelLink parseChannelLink(const juce::String& raw) {
   return {};
 }
 
+EventLink parseEventLink(const juce::String& raw) {
+  auto link = raw.trim().upToFirstOccurrenceOf("?", false, false).replace("#/", "/").upToFirstOccurrenceOf("#", false, false);
+  if (link.isEmpty())
+    return {};
+  if (!link.containsIgnoreCase("://"))
+    link = "https://" + link;
+
+  const auto scheme = link.upToFirstOccurrenceOf("://", true, false);
+  const auto rest = link.fromFirstOccurrenceOf("://", false, false);
+  const auto host = rest.upToFirstOccurrenceOf("/", false, false);
+  auto parts = juce::StringArray::fromTokens(rest.fromFirstOccurrenceOf("/", false, false), "/", "");
+  parts.removeEmptyStrings();
+
+  for (int i = 0; i + 1 < parts.size(); ++i) {
+    const auto kind = parts[i].toLowerCase();
+    if (kind == "speak" || kind == "listen" || kind == "events") {
+      juce::String prefix;
+      for (int j = 0; j < i; ++j)
+        prefix << "/" << parts[j];
+      return {scheme + host + prefix, juce::URL::removeEscapeChars(parts[i + 1])};
+    }
+  }
+  return {};
+}
+
+ChannelList fetchChannels(const EventLink& event) {
+  ChannelList out;
+  if (!event.isValid()) {
+    out.error = "Not an event link";
+    return out;
+  }
+  juce::URL u(event.baseUrl + "/api/events/" + juce::URL::addEscapeChars(event.eventSlug, false) + "/channels");
+  int status = 0;
+  auto stream = u.createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
+                                        .withExtraHeaders("Accept: application/json\r\nUser-Agent: ablaut-vst3/0.1\r\n")
+                                        .withConnectionTimeoutMs(10000)
+                                        .withStatusCode(&status));
+  if (stream == nullptr) {
+    out.error = "Cannot reach " + event.baseUrl;
+    return out;
+  }
+  const auto json = juce::JSON::parse(stream->readEntireStreamAsString());
+  if (status == 404) {
+    out.error = "Event not found or not active";
+    return out;
+  }
+  if (status != 200 || !json.hasProperty("channels")) {
+    out.error = "Server answered " + juce::String(status);
+    return out;
+  }
+  out.eventTitle = json["event"]["title"].toString();
+  if (auto* list = json["channels"].getArray()) {
+    for (const auto& c : *list) {
+      EventChannel ch;
+      ch.name = c["name"].toString();
+      ch.slug = c["slug"].toString();
+      ch.language = c["languageLabel"].toString();
+      ch.speakerPage = !c.hasProperty("speakerPageEnabled") || (bool)c["speakerPageEnabled"];
+      ch.listenerPage = !c.hasProperty("listenerPageEnabled") || (bool)c["listenerPageEnabled"];
+      if ((bool)c.getProperty("webrtcEnabled", true) && ch.slug.isNotEmpty())
+        out.channels.add(ch);
+    }
+  }
+  out.ok = true;
+  return out;
+}
+
 Client::Response Client::postJson(const juce::String& url, const juce::var& body) {
   Response r;
   juce::String headers = "Content-Type: application/json\r\nAccept: application/json\r\nUser-Agent: ablaut-vst3/0.1\r\n";

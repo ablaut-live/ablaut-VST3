@@ -172,6 +172,7 @@ void AblautProcessor::getStateInformation(juce::MemoryBlock& destData) {
   juce::ValueTree root(kStateTag);
   root.appendChild(params.copyState(), nullptr);
   root.setProperty("autoConnect", autoConnect(), nullptr);
+  root.setProperty("eventLink", eventLink(), nullptr);
   for (int i = 0; i < 2; ++i) {
     // Lane 1 keeps the original key names so older presets still load.
     const juce::String suffix = i == 0 ? "" : "2";
@@ -204,6 +205,7 @@ void AblautProcessor::setStateInformation(const void* data, int sizeInBytes) {
     lanes[(size_t)i]->setSettings(s);
   }
   setAutoConnect((bool)root.getProperty("autoConnect", false));
+  setEventLink(root.getProperty("eventLink").toString());
   updateRoles();
   // vMix restores the plugin state when it opens a preset.
   if (autoConnect())

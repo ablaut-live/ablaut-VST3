@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AblautClient.h"
 #include "PluginProcessor.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -18,6 +19,8 @@ private:
   void timerCallback() override;
   void applySettings();
   void updateLayout();
+  void loadChannels();
+  void showChannels(const ablaut::ChannelList& list);
 
   class Meter : public juce::Component {
   public:
@@ -33,6 +36,7 @@ private:
     juce::Label title;
     juce::Label sendLabel{{}, "Speaker link"}, returnLabel{{}, "Listener link"};
     juce::TextEditor sendLink, sendPassword, returnLink, returnPassword;
+    juce::ComboBox sendChannel, returnChannel; // filled from the event's channel list
     Meter sendMeter, returnMeter;
     juce::Label sendStatus, returnStatus, bufferInfo;
   };
@@ -57,6 +61,13 @@ private:
   juce::ComboBox modeBox, layoutBox;
   juce::TextButton connectButton{"Connect"};
   juce::ToggleButton autoConnect{"Connect when vMix starts"};
+
+  // Event: paste one link, then pick channels from the lists.
+  juce::Label eventLabel{{}, "Event link"}, eventStatus;
+  juce::TextEditor eventLink;
+  juce::TextButton loadButton{"Load channels"};
+  ablaut::EventLink loadedEvent;
+  juce::Array<ablaut::EventChannel> channels;
 
   std::array<LaneUI, 2> lanes;
 

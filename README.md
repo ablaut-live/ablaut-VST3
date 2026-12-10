@@ -9,9 +9,13 @@ It is a plain LiveKit client. It asks the ablaut server for tokens through the s
 
 ## Download
 
-Get `Ablaut-vMix-windows-x64.zip` from the [Releases](../../releases) page (or from the latest successful run under **Actions**).
+Get `Ablaut-vMix-Setup.exe` from the [latest release](../../releases/latest). There is also `Ablaut-vMix-windows-x64.zip` for a manual install.
 
 ## Install
+
+Run `Ablaut-vMix-Setup.exe`. It puts the plugin in `C:\Program Files\Common Files\VST3\` and, if you want, the standalone app in `C:\Program Files\Ablaut`. If vMix is open, Setup offers to close it. Uninstall it from Windows Settings, Apps.
+
+Manual install from the zip:
 
 1. Unzip.
 2. Copy the whole `Ablaut.vst3` folder to `C:\Program Files\Common Files\VST3\`. Keep the folder as it is: the plugin loads `ablaut_bridge.dll`, `livekit.dll` and `livekit_ffi.dll` from inside it.
@@ -36,6 +40,8 @@ Each plugin instance has a **Mode** and a **Languages** layout.
 | 2 languages (L / R) | Left and right each get their own speaker link and listener link: Left is sent to the left channel's speaker link and the left listener link plays on Left, the same for Right. |
 
 So a bus that carries one language on each side (for example to two VB-Cables) can send both languages to two ablaut channels with one instance, and another instance can bring two languages back, one per side. Use as many instances as you need.
+
+**Event link**: paste any link of the event (for example `https://<server>/listen/<event>`) and press **Load channels**. Each speaker and listener link then gets a channel list next to it: picking a channel fills in the link. You can still paste or edit links by hand.
 
 Links are the ones ablaut shares: speaker links `https://<server>/speak/<event>/<channel>`, listener links `https://<server>/listen/<event>/<channel>`. The password field next to each link is only needed when that channel has one.
 

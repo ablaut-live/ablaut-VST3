@@ -18,6 +18,36 @@ struct ChannelLink {
 // A trailing slash, query string or #fragment is ignored.
 ChannelLink parseChannelLink(const juce::String& link);
 
+struct EventLink {
+  juce::String baseUrl;
+  juce::String eventSlug;
+  bool isValid() const { return baseUrl.isNotEmpty() && eventSlug.isNotEmpty(); }
+  juce::String speakLink(const juce::String& channel) const { return baseUrl + "/speak/" + eventSlug + "/" + channel; }
+  juce::String listenLink(const juce::String& channel) const { return baseUrl + "/listen/" + eventSlug + "/" + channel; }
+};
+
+// Accepts any link of an event: https://host/listen/<event>, /events/<event>,
+// or a speaker or listener link of one of its channels.
+EventLink parseEventLink(const juce::String& link);
+
+struct EventChannel {
+  juce::String name, slug, language;
+  bool speakerPage = true, listenerPage = true;
+  juce::String displayName() const {
+    return language.isNotEmpty() && language != name ? name + " (" + language + ")" : name;
+  }
+};
+
+struct ChannelList {
+  bool ok = false;
+  juce::String error, eventTitle;
+  juce::Array<EventChannel> channels;
+};
+
+// GET /api/events/<event>/channels: the enabled channels of an active event.
+// Blocking: call from a background thread.
+ChannelList fetchChannels(const EventLink& event);
+
 struct TokenResult {
   bool ok = false;
   juce::String error;
