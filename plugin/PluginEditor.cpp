@@ -3,15 +3,17 @@
 #include <BinaryData.h>
 
 namespace {
-// ablaut brand colours, taken from the app icon.
-const juce::Colour kBg(0xff0f2d25);      // icon background
-const juce::Colour kPanel(0xff163b31);   // fields, meters
-const juce::Colour kRule(0xff1f4a3e);    // dividers, outlines
-const juce::Colour kText(0xffe8f3ee), kMuted(0xff8fb5a6);
+// ablaut brand colours, taken from the app icon and the website header.
+const juce::Colour kBg(0xff1b5741);       // header gradient, green end (top left)
+const juce::Colour kBgBlue(0xff175f88);   // header gradient, blue end (bottom right)
+const juce::Colour kPanel(0x380a1f1a);    // fields and meters: dark, see-through
+const juce::Colour kRule(0x30ffffff);     // dividers, outlines
+const juce::Colour kText(0xfff4faf7), kMuted(0xffb8d4ca);
 const juce::Colour kTeal(0xff187a67);    // the "a"
 const juce::Colour kSend(0xff63b54b);    // the "u" green: sending, connected
 const juce::Colour kReturn(0xff25b3e3);  // the wave blue: receiving
 const juce::Colour kDeepBlue(0xff00619d);
+const juce::Colour kOk(0xff9be58a);       // connected, readable on the gradient
 const juce::Colour kWarn(0xffe0a030), kBad(0xffe05a50);
 
 constexpr int kLabelW = 110;
@@ -21,7 +23,7 @@ constexpr int kRowH = 26;
 juce::Colour stateColour(int state) {
   switch (state) {
   case ABLAUT_STATE_CONNECTED:
-    return kSend;
+    return kOk;
   case ABLAUT_STATE_CONNECTING:
   case ABLAUT_STATE_RECONNECTING:
     return kWarn;
@@ -60,8 +62,8 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
                                                kText));
   lookAndFeel.setColour(juce::ComboBox::backgroundColourId, kPanel);
   lookAndFeel.setColour(juce::ComboBox::outlineColourId, kRule);
-  lookAndFeel.setColour(juce::ComboBox::arrowColourId, kSend);
-  lookAndFeel.setColour(juce::PopupMenu::backgroundColourId, kPanel);
+  lookAndFeel.setColour(juce::ComboBox::arrowColourId, kOk);
+  lookAndFeel.setColour(juce::PopupMenu::backgroundColourId, kBg);
   lookAndFeel.setColour(juce::PopupMenu::highlightedBackgroundColourId, kTeal);
   lookAndFeel.setColour(juce::TextButton::buttonColourId, kTeal);
   lookAndFeel.setColour(juce::TextButton::buttonOnColourId, kSend);
@@ -101,7 +103,7 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
   for (int i = 0; i < 2; ++i) {
     auto& ui = lanes[(size_t)i];
     ui.title.setFont(juce::FontOptions(12.0f, juce::Font::bold));
-    ui.title.setColour(juce::Label::textColourId, kSend);
+    ui.title.setColour(juce::Label::textColourId, kText);
     addAndMakeVisible(ui.title);
     styleLabel(ui.sendLabel);
     styleLabel(ui.returnLabel);
@@ -246,18 +248,38 @@ void AblautEditor::timerCallback() {
 }
 
 void AblautEditor::paint(juce::Graphics& g) {
-  g.fillAll(kBg);
-  if (logo.isValid())
-    g.drawImage(logo, juce::Rectangle<float>(12.0f, 10.0f, 56.0f, 44.0f), juce::RectanglePlacement::centred);
+  const auto bounds = getLocalBounds().toFloat();
 
-  // Divider under the header and above each lane block, wave-blue to green.
-  auto rule = [&g](juce::Rectangle<int> r) {
-    g.setGradientFill(juce::ColourGradient(kReturn.withAlpha(0.7f), (float)r.getX(), 0.0f, kSend.withAlpha(0.15f),
-                                           (float)r.getRight(), 0.0f, false));
-    g.fillRect(r);
-  };
+  // Diagonal green-to-blue gradient, as on the ablaut website header.
+  g.setGradientFill(juce::ColourGradient(kBg, 0.0f, 0.0f, kBgBlue, bounds.getRight(), bounds.getBottom(), false));
+  g.fillAll();
+
+  // Two soft waves along the bottom edge.
+  for (int i = 0; i < 2; ++i) {
+    const float h = bounds.getHeight(), w = bounds.getWidth();
+    const float y0 = h - 70.0f + 22.0f * (float)i;
+    juce::Path wave;
+    wave.startNewSubPath(0.0f, y0 + 10.0f);
+    wave.cubicTo(w * 0.3f, y0 - 25.0f, w * 0.6f, y0 + 35.0f, w, y0 - 5.0f);
+    wave.lineTo(w, h);
+    wave.lineTo(0.0f, h);
+    wave.closeSubPath();
+    g.setColour(juce::Colours::white.withAlpha(0.035f));
+    g.fillPath(wave);
+  }
+
+  // The app icon: white rounded tile with the mark.
+  const juce::Rectangle<float> tile(14.0f, 12.0f, 44.0f, 44.0f);
+  g.setColour(juce::Colours::black.withAlpha(0.18f));
+  g.fillRoundedRectangle(tile.translated(0.0f, 2.0f), 10.0f);
+  g.setColour(juce::Colours::white);
+  g.fillRoundedRectangle(tile, 10.0f);
+  if (logo.isValid())
+    g.drawImage(logo, tile.reduced(5.0f), juce::RectanglePlacement::centred);
+
+  g.setColour(kRule);
   for (int i = 0; i < proc.numActiveLanes(); ++i)
-    rule(lanes[(size_t)i].title.getBounds().withHeight(1).translated(0, -5));
+    g.fillRect(lanes[(size_t)i].title.getBounds().withHeight(1).translated(0, -5));
 }
 
 void AblautEditor::resized() {
