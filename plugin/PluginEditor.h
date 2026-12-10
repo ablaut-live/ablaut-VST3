@@ -15,6 +15,11 @@ public:
   void paint(juce::Graphics&) override;
   void resized() override;
 
+  // For the companion app: a section under the header (device pickers), and
+  // its own wording for the auto-connect box.
+  void setExtraSection(juce::Component* section, int height);
+  void setAutoConnectText(const juce::String& text) { autoConnect.setButtonText(text); }
+
 private:
   void timerCallback() override;
   void applySettings();
@@ -56,6 +61,8 @@ private:
   AblautLookAndFeel lookAndFeel;
   juce::Image logo;
   int shownMode = -1, shownLayout = -1;
+  juce::Component* extraSection = nullptr;
+  int extraHeight = 0;
 
   juce::Label modeLabel{{}, "Mode"}, layoutLabel{{}, "Languages"};
   juce::ComboBox modeBox, layoutBox;

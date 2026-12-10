@@ -226,6 +226,15 @@ void AblautEditor::applySettings() {
   proc.setAutoConnect(autoConnect.getToggleState());
 }
 
+void AblautEditor::setExtraSection(juce::Component* section, int height) {
+  extraSection = section;
+  extraHeight = section != nullptr ? height : 0;
+  if (section != nullptr)
+    addAndMakeVisible(section);
+  shownMode = -1; // force a new size
+  updateLayout();
+}
+
 void AblautEditor::loadChannels() {
   const auto event = ablaut::parseEventLink(eventLink.getText());
   if (!event.isValid()) {
@@ -319,7 +328,7 @@ void AblautEditor::updateLayout() {
     dim(*c, recv);
 
   const int laneH = 20 + 4 * (kRowH + 4) + 8;
-  setSize(640, 16 + 32 + 30 + kRowH + 10 + laneH * (two ? 2 : 1) + (two ? 0 : kRowH + 6) + 3 * (kRowH + 5) + 16);
+  setSize(640, 16 + 32 + 30 + extraHeight + kRowH + 10 + laneH * (two ? 2 : 1) + (two ? 0 : kRowH + 6) + 3 * (kRowH + 5) + 16);
   resized();
 }
 
@@ -390,6 +399,8 @@ void AblautEditor::resized() {
   layoutBox.setBounds(top.removeFromLeft(150).reduced(0, 3));
   autoConnect.setBounds(r.removeFromTop(26).withTrimmedLeft(70));
   r.removeFromTop(8);
+  if (extraSection != nullptr)
+    extraSection->setBounds(r.removeFromTop(extraHeight));
   {
     auto line = r.removeFromTop(kRowH);
     eventLabel.setBounds(line.removeFromLeft(kLabelW));

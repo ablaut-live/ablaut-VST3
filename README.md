@@ -55,6 +55,17 @@ Press **Connect**. Each link shows its own status and meter. Tick **Connect when
 
 A link without a speaker session can play public channels, or password channels with the listener password. In Send + Receive mode the speaker session also lets it play non-public channels of the same event.
 
+## Ablaut Companion
+
+A small Windows tray app with the same engine and window as the plugin, for when you don't want ablaut inside vMix (it can be updated or restarted while vMix keeps running).
+
+- **Audio in**: a microphone, a cable (for example `CABLE-C Output`, carrying a vMix bus), or under *What a playback device plays* any playback device. That last option records what vMix (or anything else) sends to that device, so a vMix bus routed to an output device can be sent without an extra cable.
+- **Audio out**: where received audio plays, for example a VB-Cable input that vMix uses as an audio input. *None* sends only.
+- Mode, Languages, links, channel lists and controls work as in the plugin. In 2-language mode, the left and right of the audio in are the two languages, and so are the left and right of the audio out.
+- **Start with Windows** starts it hidden in the tray. **Connect when the app starts** reconnects by itself. Closing the window keeps it running in the tray; quit from the tray icon's right-click menu.
+
+Settings are saved in `%APPDATA%\Ablaut\Companion.xml`.
+
 ## How it works
 
 - `plugin/` is the JUCE plugin. Each language is an `AblautLane` with its own thread and LiveKit rooms. The audio thread only writes to and reads from lock-free FIFOs. A background thread fetches tokens over HTTPS, cuts the send audio into 10 ms frames and hands them to LiveKit.

@@ -88,3 +88,18 @@ add_executable(editor_snapshot tests/editor_snapshot.cpp)
 target_link_libraries(editor_snapshot PRIVATE Ablaut)
 target_include_directories(editor_snapshot PRIVATE $<TARGET_PROPERTY:Ablaut,INCLUDE_DIRECTORIES>)
 target_compile_definitions(editor_snapshot PRIVATE $<TARGET_PROPERTY:Ablaut,COMPILE_DEFINITIONS>)
+
+# --- Companion app: the same engine as a Windows tray app ------------------------
+set(ABLAUT_COMPANION_RC "${CMAKE_CURRENT_BINARY_DIR}/companion.rc")
+file(WRITE "${ABLAUT_COMPANION_RC}" "1 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/resources/ablaut.ico\"\n")
+add_executable(AblautCompanion WIN32 companion/Main.cpp companion/Wasapi.cpp "${ABLAUT_COMPANION_RC}")
+set_target_properties(AblautCompanion PROPERTIES
+    OUTPUT_NAME "Ablaut Companion"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Ablaut_artefacts/$<CONFIG>/Companion")
+target_link_libraries(AblautCompanion PRIVATE Ablaut AblautAssets ole32)
+target_include_directories(AblautCompanion PRIVATE $<TARGET_PROPERTY:Ablaut,INCLUDE_DIRECTORIES>)
+target_compile_definitions(AblautCompanion PRIVATE $<TARGET_PROPERTY:Ablaut,COMPILE_DEFINITIONS>)
+add_dependencies(AblautCompanion ablaut_bridge)
+add_custom_command(TARGET AblautCompanion POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ABLAUT_RUNTIME_DLLS} "$<TARGET_FILE_DIR:AblautCompanion>"
+    VERBATIM)
