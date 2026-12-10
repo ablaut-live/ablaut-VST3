@@ -30,9 +30,14 @@ template <typename T> struct Com {
   explicit operator bool() const { return p != nullptr; }
 };
 
+// Balanced COM init: a thread already in another apartment (the message
+// thread, for ASIO) keeps it and is left alone.
 struct ComInit {
-  ComInit() { CoInitializeEx(nullptr, COINIT_MULTITHREADED); }
-  ~ComInit() { CoUninitialize(); }
+  HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  ~ComInit() {
+    if (SUCCEEDED(hr))
+      CoUninitialize();
+  }
 };
 
 juce::Array<Device> list(EDataFlow flow, bool loopback) {

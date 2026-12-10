@@ -60,9 +60,12 @@ A link without a speaker session can play public channels, or password channels 
 A small Windows tray app with the same engine and window as the plugin, for when you don't want ablaut inside vMix (it can be updated or restarted while vMix keeps running).
 
 - **Audio in**: a microphone, a cable (for example `CABLE-C Output`, carrying a vMix bus), or under *What a playback device plays* any playback device. That last option records what vMix (or anything else) sends to that device, so a vMix bus routed to an output device can be sent without an extra cable.
+- **Driver: ASIO** instead of Windows audio: pick an ASIO driver (for example `VB-Matrix VASIO-8`) and a channel pair for audio in and for audio out. Driver, pairs and sample rate come from the ASIO driver, so it runs on the same clock as the rest of your ASIO routing.
 - **Audio out**: where received audio plays, for example a VB-Cable input that vMix uses as an audio input. *None* sends only.
 - Mode, Languages, links, channel lists and controls work as in the plugin. In 2-language mode, the left and right of the audio in are the two languages, and so are the left and right of the audio out.
 - **Start with Windows** starts it hidden in the tray. **Connect when the app starts** reconnects by itself. Closing the window keeps it running in the tray; quit from the tray icon's right-click menu.
+
+In Send mode the app plays nothing, so a device can't hear itself.
 
 Settings are saved in `%APPDATA%\Ablaut\Companion.xml`.
 
@@ -90,4 +93,4 @@ Pushing a `v*` tag builds a release zip through GitHub Actions.
 
 ## License
 
-AGPL-3.0-or-later, like ablaut itself. JUCE is used under its AGPLv3 option; the LiveKit SDK is Apache-2.0.
+AGPL-3.0-or-later, like ablaut itself. JUCE is used under its AGPLv3 option; the LiveKit SDK is Apache-2.0. ASIO support uses the Steinberg ASIO SDK header bundled with JUCE, under the SDK's GPLv3 option. ASIO is a trademark of Steinberg Media Technologies GmbH.
