@@ -34,39 +34,23 @@ SolidCompression=yes
 WizardStyle=modern
 
 [Types]
-Name: "full"; Description: "Plugin, Companion app and standalone app"
+Name: "full"; Description: "Plugin and standalone app"
 Name: "plugin"; Description: "Plugin only"
 Name: "custom"; Description: "Custom"; Flags: iscustom
 
 [Components]
 Name: "vst3"; Description: "VST3 plugin (for vMix)"; Types: full plugin custom; Flags: fixed
-Name: "companion"; Description: "Ablaut Companion (tray app: sends and receives without vMix plugins)"; Types: full
 Name: "standalone"; Description: "Standalone app (to test without vMix)"; Types: full
-
-[Tasks]
-Name: "autostart"; Description: "Start Ablaut Companion with Windows"; Components: companion; Flags: unchecked
 
 [Files]
 Source: "{#Artefacts}\VST3\Ablaut.vst3\*"; DestDir: "{commoncf64}\VST3\Ablaut.vst3"; Components: vst3; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Artefacts}\Standalone\*"; DestDir: "{app}"; Components: standalone; Flags: ignoreversion recursesubdirs
-Source: "{#Artefacts}\Companion\*"; DestDir: "{app}\Companion"; Components: companion; Flags: ignoreversion recursesubdirs
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Ablaut"; Filename: "{app}\Ablaut.exe"; Components: standalone
-Name: "{group}\Ablaut Companion"; Filename: "{app}\Companion\Ablaut Companion.exe"; Components: companion
 Name: "{group}\Uninstall Ablaut"; Filename: "{uninstallexe}"
-
-[Registry]
-; The same value the app's "Start with Windows" box sets.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Ablaut Companion"; ValueData: """{app}\Companion\Ablaut Companion.exe"" --minimized"; Tasks: autostart; Flags: uninsdeletevalue
-
-[Run]
-Filename: "{app}\Companion\Ablaut Companion.exe"; Description: "Open Ablaut Companion"; Components: companion; Flags: nowait postinstall skipifsilent runasoriginaluser
-
-[UninstallRun]
-Filename: "{cmd}"; Parameters: "/C taskkill /IM ""Ablaut Companion.exe"" /F"; Flags: runhidden; RunOnceId: "StopCompanion"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{commoncf64}\VST3\Ablaut.vst3"

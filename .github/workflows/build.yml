@@ -38,8 +38,6 @@ jobs:
           Copy-Item -Recurse build/Ablaut_artefacts/Release/VST3/Ablaut.vst3 $out/
           New-Item -ItemType Directory -Force $out/Standalone | Out-Null
           Copy-Item build/Ablaut_artefacts/Release/Standalone/* $out/Standalone/
-          New-Item -ItemType Directory -Force $out/Companion | Out-Null
-          Copy-Item build/Ablaut_artefacts/Release/Companion/* $out/Companion/
           Copy-Item README.md, LICENSE $out/
           Compress-Archive -Path "$out/*" -DestinationPath dist/Ablaut-vMix-windows-x64.zip
 
