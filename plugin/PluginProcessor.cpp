@@ -111,7 +111,14 @@ void AblautProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
       sendBuffer[(size_t)(scope.startIndex2 + i)] = 0.5f * (inL[src] + inR[src]);
   }
 
-  // 2. Output = input pass-through + return.
+  // 2. Send-only: leave the input's audio as it is.
+  if (!returnConfigured.load()) {
+    returnLevel = 0.0f;
+    returnBufferedMs = 0;
+    return;
+  }
+
+  // 3. Output = input pass-through + return.
   const float dryDb = inputGainDb->get();
   buffer.applyGain(dryDb <= -59.9f ? 0.0f : juce::Decibels::decibelsToGain(dryDb));
   for (int ch = numCh; ch < buffer.getNumChannels(); ++ch)
@@ -403,6 +410,7 @@ AblautProcessor::Settings AblautProcessor::getSettings() const {
 void AblautProcessor::setSettings(const Settings& s) {
   std::lock_guard<std::mutex> lock(settingsMutex);
   settings = s;
+  returnConfigured = s.returnLink.trim().isNotEmpty();
 }
 
 // --- State ---------------------------------------------------------------------

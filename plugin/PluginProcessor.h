@@ -90,6 +90,8 @@ private:
   std::atomic<bool> reconnectNeeded{false};
   std::atomic<bool> sendLive{false};
   std::atomic<bool> returnLive{false};
+  // No return link set: send-only, the input passes through untouched.
+  std::atomic<bool> returnConfigured{false};
   juce::WaitableEvent wake;
 
   // Host -> network (mono), filled on the audio thread.

@@ -28,7 +28,7 @@ In the plugin window:
 | --- | --- |
 | Speaker link (send) | The channel's speaker link from ablaut, `https://<server>/speak/<event>/<channel>` |
 | Speaker password | Only if the event or channel has one |
-| Listener link (return) | The listener link of the channel to bring back, `https://<server>/listen/<event>/<channel>`. Leave empty for send only |
+| Listener link (return) | The listener link of the channel to bring back, `https://<server>/listen/<event>/<channel>`. Leave empty for send only: the input's audio then passes through unchanged |
 
 Press **Connect**. The two status lines show each link; the meters show what goes out and what comes back.
 
