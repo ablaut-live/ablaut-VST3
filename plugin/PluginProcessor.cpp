@@ -11,16 +11,21 @@ const juce::Identifier kStateTag("AblautState");
 juce::AudioProcessorValueTreeState::ParameterLayout AblautProcessor::createLayout() {
   using namespace juce;
   AudioProcessorValueTreeState::ParameterLayout layout;
-  layout.add(std::make_unique<AudioParameterBool>(ParameterID{"send", 1}, "Send to Ablaut", true));
-  layout.add(std::make_unique<AudioParameterBool>(ParameterID{"return", 1}, "Play Ablaut return", true));
-  layout.add(std::make_unique<AudioParameterFloat>(ParameterID{"returnGain", 1}, "Return level",
+  layout.add(std::make_unique<AudioParameterChoice>(ParameterID{"mode", 1}, "Mode",
+                                                    StringArray{"Send", "Receive", "Send + Receive"}, 0));
+  layout.add(std::make_unique<AudioParameterChoice>(ParameterID{"sendSource", 1}, "Send from",
+                                                    StringArray{"L+R mix", "Left", "Right"}, 0));
+  layout.add(std::make_unique<AudioParameterChoice>(ParameterID{"returnTo", 1}, "Receive to",
+                                                    StringArray{"Both", "Left", "Right"}, 0));
+  layout.add(std::make_unique<AudioParameterFloat>(ParameterID{"returnGain", 1}, "Receive level",
                                                    NormalisableRange<float>(-60.0f, 12.0f, 0.1f), 0.0f,
                                                    AudioParameterFloatAttributes().withLabel("dB")));
-  // -60 dB means off. Default off: the vMix input carries only the return.
-  layout.add(std::make_unique<AudioParameterFloat>(ParameterID{"inputGain", 1}, "Input pass-through",
+  // Level of the original audio kept on the channels the received audio goes
+  // to. -60 dB means off: the received audio replaces it.
+  layout.add(std::make_unique<AudioParameterFloat>(ParameterID{"inputGain", 1}, "Keep input",
                                                    NormalisableRange<float>(-60.0f, 0.0f, 0.1f), -60.0f,
                                                    AudioParameterFloatAttributes().withLabel("dB")));
-  layout.add(std::make_unique<AudioParameterFloat>(ParameterID{"bufferMs", 1}, "Return buffer",
+  layout.add(std::make_unique<AudioParameterFloat>(ParameterID{"bufferMs", 1}, "Receive buffer",
                                                    NormalisableRange<float>(20.0f, 500.0f, 1.0f), 80.0f,
                                                    AudioParameterFloatAttributes().withLabel("ms")));
   return layout;
@@ -31,8 +36,10 @@ AblautProcessor::AblautProcessor()
                                .withInput("Input", juce::AudioChannelSet::stereo(), true)
                                .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       juce::Thread("Ablaut network"), params(*this, nullptr, "params", createLayout()) {
-  sendEnabled = dynamic_cast<juce::AudioParameterBool*>(params.getParameter("send"));
-  returnEnabled = dynamic_cast<juce::AudioParameterBool*>(params.getParameter("return"));
+  mode = dynamic_cast<juce::AudioParameterChoice*>(params.getParameter("mode"));
+  sendSource = dynamic_cast<juce::AudioParameterChoice*>(params.getParameter("sendSource"));
+  returnTo = dynamic_cast<juce::AudioParameterChoice*>(params.getParameter("returnTo"));
+  params.addParameterListener("mode", this);
   returnGainDb = dynamic_cast<juce::AudioParameterFloat*>(params.getParameter("returnGain"));
   inputGainDb = dynamic_cast<juce::AudioParameterFloat*>(params.getParameter("inputGain"));
   bufferMs = dynamic_cast<juce::AudioParameterFloat*>(params.getParameter("bufferMs"));
@@ -43,6 +50,7 @@ AblautProcessor::AblautProcessor()
 }
 
 AblautProcessor::~AblautProcessor() {
+  params.removeParameterListener("mode", this);
   wantConnected = false;
   signalThreadShouldExit();
   wake.signal();
@@ -86,6 +94,14 @@ void AblautProcessor::prepareToPlay(double sampleRate, int) {
   }
 }
 
+void AblautProcessor::parameterChanged(const juce::String&, float) {
+  // A new mode means joining or leaving rooms.
+  if (wantConnected.load()) {
+    reconnectNeeded = true;
+    wake.signal();
+  }
+}
+
 void AblautProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
   juce::ScopedNoDenormals noDenormals;
   const int n = buffer.getNumSamples();
@@ -93,43 +109,58 @@ void AblautProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
   if (n == 0 || numCh == 0)
     return;
 
+  const int m = mode->getIndex();
+  const bool doSend = m != kModeReceive;
+  const bool doReceive = m != kModeSend;
+
+  // 1. Input -> send FIFO, from the chosen channel.
   const float* inL = buffer.getReadPointer(0);
   const float* inR = numCh > 1 ? buffer.getReadPointer(1) : inL;
+  const int src = sendSource->getIndex();
+  auto sendSample = [&](int i) { return src == 1 ? inL[i] : (src == 2 ? inR[i] : 0.5f * (inL[i] + inR[i])); };
 
-  // 1. Input -> send FIFO (mono downmix).
   float sendPeak = 0.0f;
-  for (int i = 0; i < n; ++i)
-    sendPeak = juce::jmax(sendPeak, std::abs(0.5f * (inL[i] + inR[i])));
+  if (doSend) {
+    for (int i = 0; i < n; ++i)
+      sendPeak = juce::jmax(sendPeak, std::abs(sendSample(i)));
+    if (sendLive.load()) {
+      const auto scope = sendFifo.write(juce::jmin(n, sendFifo.getFreeSpace()));
+      int k = 0;
+      for (int i = 0; i < scope.blockSize1; ++i, ++k)
+        sendBuffer[(size_t)(scope.startIndex1 + i)] = sendSample(k);
+      for (int i = 0; i < scope.blockSize2; ++i, ++k)
+        sendBuffer[(size_t)(scope.startIndex2 + i)] = sendSample(k);
+    }
+  }
   sendLevel = sendPeak;
 
-  if (sendLive.load() && sendEnabled->get()) {
-    const auto scope = sendFifo.write(juce::jmin(n, sendFifo.getFreeSpace()));
-    int src = 0;
-    for (int i = 0; i < scope.blockSize1; ++i, ++src)
-      sendBuffer[(size_t)(scope.startIndex1 + i)] = 0.5f * (inL[src] + inR[src]);
-    for (int i = 0; i < scope.blockSize2; ++i, ++src)
-      sendBuffer[(size_t)(scope.startIndex2 + i)] = 0.5f * (inL[src] + inR[src]);
-  }
-
-  // 2. Send-only: leave the input's audio as it is.
-  if (!returnConfigured.load()) {
+  // 2. Not receiving: the input's audio goes on unchanged.
+  if (!doReceive || !returnConfigured.load()) {
     returnLevel = 0.0f;
     returnBufferedMs = 0;
+    returnFifo.read(returnFifo.getNumReady());
+    returnPriming = true;
     return;
   }
 
-  // 3. Output = input pass-through + return.
+  // 3. Receiving. Channels the received audio goes to keep the input at the
+  // "Keep input" level; the other channel is left untouched.
+  const int to = returnTo->getIndex();
+  const bool toL = numCh == 1 || to != 2;
+  const bool toR = numCh > 1 && to != 1;
   const float dryDb = inputGainDb->get();
-  buffer.applyGain(dryDb <= -59.9f ? 0.0f : juce::Decibels::decibelsToGain(dryDb));
-  for (int ch = numCh; ch < buffer.getNumChannels(); ++ch)
-    buffer.clear(ch, 0, n);
+  const float dry = dryDb <= -59.9f ? 0.0f : juce::Decibels::decibelsToGain(dryDb);
+  if (toL)
+    buffer.applyGain(0, 0, n, dry);
+  if (toR)
+    buffer.applyGain(1, 0, n, dry);
 
   int fill = returnFifo.getNumReady();
   returnBufferedMs = (int)(fill * 1000.0 / hostRate);
   const int target = juce::jmax(n, (int)(bufferMs->get() * hostRate / 1000.0));
 
-  if (!returnLive.load() || !returnEnabled->get()) {
-    returnFifo.read(fill); // drop anything queued so re-enabling starts fresh
+  if (!returnLive.load()) {
+    returnFifo.read(fill);
     returnPriming = true;
     returnLevel = 0.0f;
     return;
@@ -151,6 +182,7 @@ void AblautProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
   }
 
   const float gain = juce::Decibels::decibelsToGain(returnGainDb->get(), -60.0f);
+  const bool both = toL && toR;
   const int toRead = juce::jmin(n, fill);
   float retPeak = 0.0f;
   {
@@ -160,11 +192,12 @@ void AblautProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         const float l = returnL[(size_t)(start + i)] * gain;
         const float r = returnR[(size_t)(start + i)] * gain;
         retPeak = juce::jmax(retPeak, std::abs(l), std::abs(r));
-        if (numCh == 1) {
-          buffer.addSample(0, dst + i, 0.5f * (l + r));
-        } else {
+        if (both) {
           buffer.addSample(0, dst + i, l);
           buffer.addSample(1, dst + i, r);
+        } else {
+          // One side only (or a mono bus): fold the received audio to mono.
+          buffer.addSample(toL ? 0 : 1, dst + i, 0.5f * (l + r));
         }
       }
     };
@@ -292,8 +325,13 @@ void AblautProcessor::connectLinks() {
   bool failed = false;
   const auto send = ablaut::parseChannelLink(s.sendLink);
   const auto ret = ablaut::parseChannelLink(s.returnLink);
+  const int m = mode->getIndex();
+  const bool doSend = m != kModeReceive;
+  const bool doReceive = m != kModeSend;
 
-  if (s.sendLink.trim().isEmpty()) {
+  if (!doSend) {
+    setStatus(ABLAUT_LINK_SEND, ABLAUT_STATE_DISCONNECTED, "Off in Receive mode");
+  } else if (s.sendLink.trim().isEmpty()) {
     setStatus(ABLAUT_LINK_SEND, ABLAUT_STATE_DISCONNECTED, "No speaker link set");
   } else if (!send.isValid()) {
     setStatus(ABLAUT_LINK_SEND, ABLAUT_STATE_FAILED, "Not an Ablaut speaker link");
@@ -323,16 +361,25 @@ void AblautProcessor::connectLinks() {
     }
   }
 
-  if (s.returnLink.trim().isEmpty()) {
-    setStatus(ABLAUT_LINK_RETURN, ABLAUT_STATE_DISCONNECTED, "No return link set");
+  if (!doReceive) {
+    setStatus(ABLAUT_LINK_RETURN, ABLAUT_STATE_DISCONNECTED, "Off in Send mode");
+  } else if (s.returnLink.trim().isEmpty()) {
+    setStatus(ABLAUT_LINK_RETURN, ABLAUT_STATE_DISCONNECTED, "No listener link set");
   } else if (!ret.isValid()) {
     setStatus(ABLAUT_LINK_RETURN, ABLAUT_STATE_FAILED, "Not an Ablaut listener link");
-  } else if (send.isValid() && ret.baseUrl == send.baseUrl && ret.eventSlug == send.eventSlug &&
+  } else if (doSend && send.isValid() && ret.baseUrl == send.baseUrl && ret.eventSlug == send.eventSlug &&
              ret.channelSlug == send.channelSlug) {
-    setStatus(ABLAUT_LINK_RETURN, ABLAUT_STATE_FAILED, "Return channel is the send channel (would echo)");
+    setStatus(ABLAUT_LINK_RETURN, ABLAUT_STATE_FAILED, "Receive channel is the send channel (would echo)");
   } else {
     setStatus(ABLAUT_LINK_RETURN, ABLAUT_STATE_CONNECTING, "Getting a listener token");
-    auto tok = client.listenerToken(ret, send.isValid() ? &send : nullptr, identity + "-rx");
+    juce::String err, session;
+    if (s.listenerPassword.isNotEmpty())
+      session = client.verifyListenerPassword(ret, s.listenerPassword, err);
+    // In Send + Receive mode the speaker session also lets us monitor
+    // non-public channels of the same event.
+    auto tok = err.isNotEmpty() ? ablaut::TokenResult{false, "password: " + err}
+                                : client.listenerToken(ret, doSend && send.isValid() ? &send : nullptr,
+                                                       identity + "-rx", session);
     if (!tok.ok) {
       setStatus(ABLAUT_LINK_RETURN, ABLAUT_STATE_FAILED, "Listener token: " + tok.error);
       failed = true;
@@ -423,6 +470,7 @@ void AblautProcessor::getStateInformation(juce::MemoryBlock& destData) {
   root.setProperty("sendLink", s.sendLink, nullptr);
   root.setProperty("returnLink", s.returnLink, nullptr);
   root.setProperty("speakerPassword", s.speakerPassword, nullptr);
+  root.setProperty("listenerPassword", s.listenerPassword, nullptr);
   root.setProperty("connected", wantConnected.load(), nullptr);
   if (auto xml = root.createXml())
     copyXmlToBinary(*xml, destData);
@@ -441,6 +489,7 @@ void AblautProcessor::setStateInformation(const void* data, int sizeInBytes) {
   s.sendLink = root.getProperty("sendLink").toString();
   s.returnLink = root.getProperty("returnLink").toString();
   s.speakerPassword = root.getProperty("speakerPassword").toString();
+  s.listenerPassword = root.getProperty("listenerPassword").toString();
   setSettings(s);
   // vMix restores presets on start: reconnect if the plugin was live when saved.
   if ((bool)root.getProperty("connected", false))

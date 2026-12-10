@@ -22,35 +22,36 @@ Get `Ablaut-vMix-windows-x64.zip` from the [Releases](../../releases) page (or f
 
 ## Use
 
-In the plugin window:
+Each plugin instance does one job, chosen with **Mode**:
 
-| Field | What to put |
-| --- | --- |
-| Speaker link (send) | The channel's speaker link from ablaut, `https://<server>/speak/<event>/<channel>` |
-| Speaker password | Only if the event or channel has one |
-| Listener link (return) | The listener link of the channel to bring back, `https://<server>/listen/<event>/<channel>`. Leave empty for send only: the input's audio then passes through unchanged |
+| Mode | What it does | The vMix audio |
+| --- | --- | --- |
+| Send | Publishes this input's (or bus's) audio to an ablaut channel | passes through unchanged |
+| Receive | Plays an ablaut channel into vMix | the received audio replaces the input on the channels picked in "Receive to" |
+| Send + Receive | Both at once on one input | as in Receive |
 
-Press **Connect**. The two status lines show each link; the meters show what goes out and what comes back.
+Use as many instances as you need, for example one Send instance on the floor mic and one Receive instance per language on separate inputs or buses.
+
+**Send** fields: the channel's speaker link `https://<server>/speak/<event>/<channel>`, the speaker password if it has one, and **Send from**: the L+R mix, or only the left or right channel (for a bus that carries a different language on each side).
+
+**Receive** fields: the channel's listener link `https://<server>/listen/<event>/<channel>`, the listener password if it has one, and **Receive to**: both channels, or only left or only right (the other side passes through unchanged, so two Receive instances can put two languages on one bus, one per side).
 
 | Control | Default | Meaning |
 | --- | --- | --- |
-| Send / Return | on | Turn either direction on or off without disconnecting |
-| Return level | 0 dB | Gain on the returned audio |
-| Input pass-through | off (-60 dB) | How much of the original vMix input stays in the plugin output, mixed under the return |
-| Return buffer | 80 ms | Jitter cushion for the returned audio. Raise it if the dropout counter climbs |
+| Receive level | 0 dB | Gain on the received audio |
+| Keep input | off (-60 dB) | How much of the original audio stays under the received audio on the channels it goes to |
+| Buffer | 80 ms | Jitter cushion for received audio. Raise it if the dropout counter climbs |
 
-When the plugin is connected while vMix saves the preset, it reconnects by itself when the preset is opened again. The speaker password is stored in the vMix preset.
+Press **Connect**. Each section shows its own status and meter. When an instance is connected while vMix saves the preset, it reconnects by itself when the preset is opened again. Passwords are stored in the vMix preset.
 
-### Typical setup
-
-Floor microphone input in vMix with the plugin on it: the floor audio goes to the `floor` channel, the interpreters listen to it on their speaker pages, and the plugin returns the `en` channel. Because the plugin output replaces the input's audio, put the plugin on a duplicate of the floor input (or raise Input pass-through) if you also need the untouched floor sound in vMix.
+A Receive-only instance can play public channels, or password channels with the listener password. In Send + Receive mode the speaker session also lets it play non-public channels of the same event.
 
 ## How it works
 
 - `plugin/` is the JUCE plugin. The audio thread only writes to and reads from lock-free FIFOs. A background thread fetches tokens over HTTPS, cuts the send audio into 10 ms frames and hands them to LiveKit.
 - `bridge/` is a small DLL with a C API around the [LiveKit C++ SDK](https://github.com/livekit/client-sdk-cpp). The plugin loads it from its own bundle folder at runtime, so the LiveKit DLLs are found whatever folder vMix runs from.
 - Send: `POST /api/speaker/verify-password` (if a password is set, keeping the session cookie), then `POST /api/livekit/speaker-token`, then one microphone track published mono at the vMix sample rate, DTX off and RED on like the speaker page.
-- Return: `POST /api/livekit/listener-token` with `speakerPublishChannelSlug` set to the send channel, which lets a speaker monitor other channels of the same event even when they are not public. The newest audio track in the room is played.
+- Receive: `POST /api/listener/verify-password` if a listener password is set, then `POST /api/livekit/listener-token` (in Send + Receive mode with `speakerPublishChannelSlug`, so a speaker can monitor other channels of the same event). The newest audio track in the room is played.
 - Both links retry every 5 seconds after a failure; LiveKit handles short network drops itself.
 
 ## Build

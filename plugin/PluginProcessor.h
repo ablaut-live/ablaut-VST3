@@ -8,7 +8,9 @@
 #include <atomic>
 #include <mutex>
 
-class AblautProcessor : public juce::AudioProcessor, private juce::Thread {
+class AblautProcessor : public juce::AudioProcessor,
+                        private juce::Thread,
+                        private juce::AudioProcessorValueTreeState::Listener {
 public:
   AblautProcessor();
   ~AblautProcessor() override;
@@ -37,10 +39,14 @@ public:
   void setStateInformation(const void* data, int sizeInBytes) override;
 
   // --- Settings the editor edits -------------------------------------------
+  enum Mode { kModeSend = 0, kModeReceive = 1, kModeBoth = 2 };
+  int getMode() const { return mode->getIndex(); }
+
   struct Settings {
     juce::String sendLink;        // https://host/speak/<event>/<channel>
     juce::String speakerPassword; // optional, stored in the vMix preset
-    juce::String returnLink;      // https://host/listen/<event>/<channel>, optional
+    juce::String returnLink;       // https://host/listen/<event>/<channel>
+    juce::String listenerPassword; // optional, for password-protected listener channels
   };
   Settings getSettings() const;
   void setSettings(const Settings& s);
@@ -118,8 +124,10 @@ private:
   juce::AudioParameterFloat* returnGainDb = nullptr;
   juce::AudioParameterFloat* inputGainDb = nullptr;
   juce::AudioParameterFloat* bufferMs = nullptr;
-  juce::AudioParameterBool* sendEnabled = nullptr;
-  juce::AudioParameterBool* returnEnabled = nullptr;
+  juce::AudioParameterChoice* mode = nullptr;
+  juce::AudioParameterChoice* sendSource = nullptr;
+  juce::AudioParameterChoice* returnTo = nullptr;
+  void parameterChanged(const juce::String& id, float value) override;
 
   JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AblautProcessor)
 };

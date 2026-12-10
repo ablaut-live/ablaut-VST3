@@ -37,7 +37,12 @@ public:
   // POST /api/livekit/listener-token for the return channel. When a speaker
   // session for the send channel exists, the server lets a speaker monitor any
   // non-private channel of the same event (speakerPublishChannelSlug).
-  TokenResult listenerToken(const ChannelLink& ret, const ChannelLink* send, const juce::String& identity);
+  TokenResult listenerToken(const ChannelLink& ret, const ChannelLink* send, const juce::String& identity,
+                            const juce::String& listenerSession = {});
+
+  // POST /api/listener/verify-password. Returns the listener session token,
+  // or an empty string with error set.
+  juce::String verifyListenerPassword(const ChannelLink& ret, const juce::String& password, juce::String& error);
 
 private:
   struct Response {

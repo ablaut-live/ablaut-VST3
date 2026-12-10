@@ -108,8 +108,22 @@ TokenResult Client::speakerToken(const ChannelLink& send, const juce::String& id
   return toToken(postJson(send.baseUrl + "/api/livekit/speaker-token", juce::var(body)));
 }
 
-TokenResult Client::listenerToken(const ChannelLink& ret, const ChannelLink* send, const juce::String& identity) {
+juce::String Client::verifyListenerPassword(const ChannelLink& ret, const juce::String& password,
+                                            juce::String& error) {
   auto* body = new juce::DynamicObject();
+  body->setProperty("eventSlug", ret.eventSlug);
+  body->setProperty("channelSlug", ret.channelSlug);
+  body->setProperty("password", password);
+  auto r = postJson(ret.baseUrl + "/api/listener/verify-password", juce::var(body));
+  error = r.error;
+  return r.error.isEmpty() ? r.json.getProperty("listenerSessionToken", {}).toString() : juce::String();
+}
+
+TokenResult Client::listenerToken(const ChannelLink& ret, const ChannelLink* send, const juce::String& identity,
+                                  const juce::String& listenerSession) {
+  auto* body = new juce::DynamicObject();
+  if (listenerSession.isNotEmpty())
+    body->setProperty("listenerSessionToken", listenerSession);
   body->setProperty("eventSlug", ret.eventSlug);
   body->setProperty("channelSlug", ret.channelSlug);
   body->setProperty("identity", identity);

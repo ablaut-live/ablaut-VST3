@@ -36,9 +36,15 @@ void AblautEditor::Meter::paint(juce::Graphics& g) {
 }
 
 AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), proc(p) {
-  for (auto* l : {&sendLabel, &passwordLabel, &returnLabel, &returnGainLabel, &inputGainLabel, &bufferLabel}) {
+  for (auto* l : {&modeLabel, &sendLabel, &passwordLabel, &sendSourceLabel, &returnLabel, &listenerPasswordLabel,
+                  &returnToLabel, &returnGainLabel, &inputGainLabel, &bufferLabel}) {
     l->setColour(juce::Label::textColourId, kMuted);
     l->setFont(juce::FontOptions(13.0f));
+    addAndMakeVisible(l);
+  }
+  for (auto* l : {&sendHeader, &returnHeader}) {
+    l->setColour(juce::Label::textColourId, l == &sendHeader ? kSend : kReturn);
+    l->setFont(juce::FontOptions(12.0f, juce::Font::bold));
     addAndMakeVisible(l);
   }
   for (auto* l : {&sendStatus, &returnStatus, &bufferInfo}) {
@@ -48,7 +54,7 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
   bufferInfo.setColour(juce::Label::textColourId, kMuted);
 
   const auto s = proc.getSettings();
-  for (auto* t : {&sendLink, &password, &returnLink}) {
+  for (auto* t : {&sendLink, &password, &returnLink, &listenerPassword}) {
     t->setColour(juce::TextEditor::backgroundColourId, kPanel);
     t->setColour(juce::TextEditor::textColourId, kText);
     t->setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
@@ -59,10 +65,13 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
   sendLink.setTextToShowWhenEmpty("https://your-ablaut/speak/<event>/<channel>", kMuted);
   returnLink.setTextToShowWhenEmpty("https://your-ablaut/listen/<event>/<channel>", kMuted);
   password.setTextToShowWhenEmpty("only if the channel has one", kMuted);
+  listenerPassword.setTextToShowWhenEmpty("only if the channel has one", kMuted);
   password.setPasswordCharacter((juce::juce_wchar)0x2022);
+  listenerPassword.setPasswordCharacter((juce::juce_wchar)0x2022);
   sendLink.setText(s.sendLink, false);
   password.setText(s.speakerPassword, false);
   returnLink.setText(s.returnLink, false);
+  listenerPassword.setText(s.listenerPassword, false);
 
   connectButton.onClick = [this] {
     if (proc.wantsConnection()) {
@@ -74,26 +83,30 @@ AblautEditor::AblautEditor(AblautProcessor& p) : juce::AudioProcessorEditor(p), 
   };
   addAndMakeVisible(connectButton);
 
+  modeBox.addItemList({"Send", "Receive", "Send + Receive"}, 1);
+  sendSourceBox.addItemList({"L+R mix", "Left", "Right"}, 1);
+  returnToBox.addItemList({"Both", "Left", "Right"}, 1);
+  for (auto* c : {&modeBox, &sendSourceBox, &returnToBox})
+    addAndMakeVisible(c);
+
   for (auto* sl : {&returnGain, &inputGain, &bufferMs}) {
     sl->setSliderStyle(juce::Slider::LinearHorizontal);
     sl->setTextBoxStyle(juce::Slider::TextBoxRight, false, 70, 20);
     sl->setColour(juce::Slider::trackColourId, kReturn);
     addAndMakeVisible(sl);
   }
-  for (auto* b : {&sendToggle, &returnToggle}) {
-    b->setColour(juce::ToggleButton::textColourId, kText);
-    addAndMakeVisible(b);
-  }
   addAndMakeVisible(sendMeter);
   addAndMakeVisible(returnMeter);
 
+  modeAtt = std::make_unique<ComboAttachment>(proc.params, "mode", modeBox);
+  sendSourceAtt = std::make_unique<ComboAttachment>(proc.params, "sendSource", sendSourceBox);
+  returnToAtt = std::make_unique<ComboAttachment>(proc.params, "returnTo", returnToBox);
   returnGainAtt = std::make_unique<SliderAttachment>(proc.params, "returnGain", returnGain);
   inputGainAtt = std::make_unique<SliderAttachment>(proc.params, "inputGain", inputGain);
   bufferAtt = std::make_unique<SliderAttachment>(proc.params, "bufferMs", bufferMs);
-  sendAtt = std::make_unique<ButtonAttachment>(proc.params, "send", sendToggle);
-  returnAtt = std::make_unique<ButtonAttachment>(proc.params, "return", returnToggle);
 
-  setSize(520, 400);
+  setSize(540, 470);
+  updateVisibility();
   startTimerHz(30);
 }
 
@@ -104,14 +117,34 @@ void AblautEditor::applySettings() {
   s.sendLink = sendLink.getText().trim();
   s.speakerPassword = password.getText();
   s.returnLink = returnLink.getText().trim();
+  s.listenerPassword = listenerPassword.getText();
   proc.setSettings(s);
 }
 
+void AblautEditor::updateVisibility() {
+  const int m = proc.getMode();
+  if (m == shownMode)
+    return;
+  shownMode = m;
+  const bool send = m != AblautProcessor::kModeReceive;
+  const bool recv = m != AblautProcessor::kModeSend;
+  for (juce::Component* c : std::initializer_list<juce::Component*>{&sendHeader, &sendLabel, &passwordLabel,
+                                                                     &sendSourceLabel, &sendLink, &password,
+                                                                     &sendSourceBox, &sendMeter, &sendStatus})
+    c->setEnabled(send), c->setAlpha(send ? 1.0f : 0.35f);
+  for (juce::Component* c : std::initializer_list<juce::Component*>{
+           &returnHeader, &returnLabel, &listenerPasswordLabel, &returnToLabel, &returnLink, &listenerPassword,
+           &returnToBox, &returnMeter, &returnStatus, &bufferInfo, &returnGain, &inputGain, &bufferMs,
+           &returnGainLabel, &inputGainLabel, &bufferLabel})
+    c->setEnabled(recv), c->setAlpha(recv ? 1.0f : 0.35f);
+}
+
 void AblautEditor::timerCallback() {
+  updateVisibility();
   const auto st = proc.getStatus();
-  sendStatus.setText("Send: " + st.send, juce::dontSendNotification);
+  sendStatus.setText(st.send, juce::dontSendNotification);
   sendStatus.setColour(juce::Label::textColourId, stateColour(st.sendState));
-  returnStatus.setText("Return: " + st.ret, juce::dontSendNotification);
+  returnStatus.setText(st.ret, juce::dontSendNotification);
   returnStatus.setColour(juce::Label::textColourId, stateColour(st.returnState));
   bufferInfo.setText("Buffered " + juce::String(proc.returnBufferedMs.load()) + " ms, dropouts " +
                          juce::String(proc.returnUnderruns.load()),
@@ -126,41 +159,57 @@ void AblautEditor::paint(juce::Graphics& g) {
   g.setColour(kText);
   g.setFont(juce::FontOptions(20.0f, juce::Font::bold));
   g.drawText("ablaut", 16, 10, 200, 28, juce::Justification::centredLeft);
-  g.setColour(kMuted);
-  g.setFont(juce::FontOptions(12.0f));
-  g.drawText("vMix send / return", 90, 14, 200, 22, juce::Justification::centredLeft);
 }
 
 void AblautEditor::resized() {
   auto r = getLocalBounds().reduced(16);
   auto header = r.removeFromTop(32);
+  header.removeFromLeft(90);
   connectButton.setBounds(header.removeFromRight(110).reduced(0, 2));
-  r.removeFromTop(8);
+  header.removeFromRight(12);
+  modeLabel.setBounds(header.removeFromLeft(44));
+  modeBox.setBounds(header.removeFromLeft(160).reduced(0, 3));
+  r.removeFromTop(10);
 
-  auto row = [&r](juce::Label& label, juce::Component& c) {
+  auto row = [&r](juce::Component& label, juce::Component& c) {
     auto line = r.removeFromTop(26);
-    label.setBounds(line.removeFromLeft(150));
+    label.setBounds(line.removeFromLeft(140));
     c.setBounds(line);
-    r.removeFromTop(6);
+    r.removeFromTop(5);
   };
-  row(sendLabel, sendLink);
-  row(passwordLabel, password);
-  row(returnLabel, returnLink);
-  r.removeFromTop(6);
-
-  auto meterRow = [&r](juce::ToggleButton& toggle, Meter& meter, juce::Label& status) {
+  auto statusRow = [&r](Meter& meter, juce::Label& status) {
     auto line = r.removeFromTop(22);
-    toggle.setBounds(line.removeFromLeft(80));
-    meter.setBounds(line.removeFromLeft(150).reduced(0, 5));
+    line.removeFromLeft(140);
+    meter.setBounds(line.removeFromLeft(140).reduced(0, 5));
     line.removeFromLeft(10);
     status.setBounds(line);
     r.removeFromTop(4);
   };
-  meterRow(sendToggle, sendMeter, sendStatus);
-  meterRow(returnToggle, returnMeter, returnStatus);
-  bufferInfo.setBounds(r.removeFromTop(20).withTrimmedLeft(240));
+
+  sendHeader.setBounds(r.removeFromTop(20));
+  row(sendLabel, sendLink);
+  row(passwordLabel, password);
+  {
+    auto line = r.removeFromTop(26);
+    sendSourceLabel.setBounds(line.removeFromLeft(140));
+    sendSourceBox.setBounds(line.removeFromLeft(140));
+    r.removeFromTop(5);
+  }
+  statusRow(sendMeter, sendStatus);
   r.removeFromTop(10);
 
+  returnHeader.setBounds(r.removeFromTop(20));
+  row(returnLabel, returnLink);
+  row(listenerPasswordLabel, listenerPassword);
+  {
+    auto line = r.removeFromTop(26);
+    returnToLabel.setBounds(line.removeFromLeft(140));
+    returnToBox.setBounds(line.removeFromLeft(140));
+    line.removeFromLeft(10);
+    bufferInfo.setBounds(line);
+    r.removeFromTop(5);
+  }
+  statusRow(returnMeter, returnStatus);
   row(returnGainLabel, returnGain);
   row(inputGainLabel, inputGain);
   row(bufferLabel, bufferMs);
