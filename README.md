@@ -1,11 +1,21 @@
 # ablaut for vMix (VST3)
 
-A VST3 plugin for vMix on Windows x64 that connects a vMix audio input to [ablaut](https://github.com/silvansan/ablaut-Studio):
+A VST3 plugin for vMix on Windows x64 that connects vMix inputs and buses to [ablaut](https://github.com/ablaut-live/ablaut-Studio):
 
-- **Send:** the audio of the vMix input the plugin sits on is published to an ablaut channel, exactly like the speaker page does.
-- **Return:** the audio of another ablaut channel (for example the interpreter's language) comes back out of the plugin into vMix.
+- **Send:** the audio the plugin sits on is published to an ablaut channel, exactly like the speaker page does.
+- **Receive:** an ablaut channel (for example the interpreter's language) plays back into vMix.
+- One language, or two languages on the left and right channels, each with its own ablaut channel.
 
 It is a plain LiveKit client. It asks the ablaut server for tokens through the same public endpoints the speaker page and the app use, so the server needs no changes.
+
+## ablaut repositories
+
+| Repository | What it is |
+| --- | --- |
+| [ablaut-Studio](https://github.com/ablaut-live/ablaut-Studio) | The server: events, channels, listener and speaker links, QR codes |
+| [ablaut-App](https://github.com/ablaut-live/ablaut-App) | Android and iOS app for listeners and speakers |
+| **[ablaut-VST3](https://github.com/ablaut-live/ablaut-VST3)** (this repository) | VST3 plugin for vMix: send and receive ablaut audio |
+| [ablaut-companion](https://github.com/ablaut-live/ablaut-companion) | Windows tray app: send and receive ablaut audio next to vMix, with Windows audio or ASIO |
 
 ## Download
 
@@ -83,4 +93,6 @@ Pushing a `v*` tag builds a release zip through GitHub Actions.
 
 ## License
 
-AGPL-3.0-or-later, like ablaut itself. JUCE is used under its AGPLv3 option; the LiveKit SDK is Apache-2.0. ASIO support uses the Steinberg ASIO SDK header bundled with JUCE, under the SDK's GPLv3 option. ASIO is a trademark of Steinberg Media Technologies GmbH.
+GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`), the same for every ablaut repository. See [LICENSE](LICENSE).
+
+Third-party parts: JUCE is used under its AGPLv3 option; the LiveKit SDK is Apache-2.0. ASIO support uses the Steinberg ASIO SDK header bundled with JUCE, under the SDK's GPLv3 option. ASIO is a trademark of Steinberg Media Technologies GmbH.
