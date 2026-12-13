@@ -19,6 +19,8 @@ public:
   decltype(&ablaut_connect_return) connectReturn = nullptr;
   decltype(&ablaut_disconnect) disconnect = nullptr;
   decltype(&ablaut_send_frame) sendFrame = nullptr;
+  decltype(&ablaut_send_video_frame) sendVideoFrame = nullptr;
+  decltype(&ablaut_send_video_stop) sendVideoStop = nullptr;
 
 private:
   BridgeLoader();

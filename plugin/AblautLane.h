@@ -120,6 +120,19 @@ public:
     return true;
   }
 
+  // --- Video (the companion's capture threads) ------------------------------
+
+  // One I420 frame for the send link (see ablaut_send_video_frame). Dropped
+  // while the send link is not live.
+  void sendVideo(const uint8_t* i420, int width, int height, int64_t timestampUs) {
+    if (auto* b = bridge.load(); b != nullptr && sendLive.load())
+      BridgeLoader::get().sendVideoFrame(b, i420, width, height, timestampUs);
+  }
+  void stopVideo() {
+    if (auto* b = bridge.load(); b != nullptr)
+      BridgeLoader::get().sendVideoStop(b);
+  }
+
   void dropReturn() {
     returnFifo.read(returnFifo.getNumReady());
     returnPriming = true;
@@ -148,7 +161,7 @@ private:
   mutable std::mutex statusMutex;
   Status status;
 
-  AblautBridge* bridge = nullptr;
+  std::atomic<AblautBridge*> bridge{nullptr}; // created on the lane thread, read by video threads
   ablaut::Client client;
   std::atomic<bool> wantConnected{false}, reconnectNeeded{false}, reconnectNow{false};
   std::atomic<bool> sendLive{false}, returnLive{false};

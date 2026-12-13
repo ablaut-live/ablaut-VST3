@@ -54,6 +54,8 @@ BridgeLoader::BridgeLoader() {
   LOAD(connectReturn, "ablaut_connect_return")
   LOAD(disconnect, "ablaut_disconnect")
   LOAD(sendFrame, "ablaut_send_frame")
+  LOAD(sendVideoFrame, "ablaut_send_video_frame")
+  LOAD(sendVideoStop, "ablaut_send_video_stop")
 #undef LOAD
   loaded = true;
   // The module is deliberately never freed: LiveKit keeps threads alive for

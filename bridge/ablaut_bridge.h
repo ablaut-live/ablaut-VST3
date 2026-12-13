@@ -23,7 +23,7 @@
 extern "C" {
 #endif
 
-#define ABLAUT_BRIDGE_ABI_VERSION 1
+#define ABLAUT_BRIDGE_ABI_VERSION 2
 
 typedef struct AblautBridge AblautBridge;
 
@@ -65,6 +65,17 @@ ABLAUT_API void ablaut_disconnect(AblautBridge* b, int link);
 // Pushes one 10 ms frame (sample_rate / 100 samples per channel), interleaved.
 // May block up to ~20 ms: never call it from the audio thread.
 ABLAUT_API void ablaut_send_frame(AblautBridge* b, const int16_t* samples, int samples_per_channel);
+
+// Video on the send link, next to its audio (a camera-source track, as the
+// speaker page's stage video). The first frame publishes the track, a frame
+// of another size publishes it again, and it goes with the send link.
+// i420: planes Y (width * height), U and V (width/2 * height/2 each), packed
+// one after the other; width and height even. Any thread; may block while
+// the track is published, so not from an audio thread.
+ABLAUT_API void ablaut_send_video_frame(AblautBridge* b, const uint8_t* i420, int width, int height,
+                                        int64_t timestamp_us);
+// Unpublishes the video track (the audio stays).
+ABLAUT_API void ablaut_send_video_stop(AblautBridge* b);
 
 #ifdef __cplusplus
 }

@@ -62,6 +62,13 @@ struct AblautBridge {
   int send_rate = 48000;
   int send_channels = 1;
 
+  // Video on the send link. Lock order: send_mutex, then video_mutex.
+  std::mutex video_mutex;
+  std::shared_ptr<livekit::VideoSource> video_source;
+  std::shared_ptr<livekit::LocalVideoTrack> video_track;
+  int video_width = 0, video_height = 0;
+  void unpublishVideo(livekit::Room* room); // video_mutex held
+
   // Return link
   std::mutex return_mutex;
   std::unique_ptr<livekit::Room> return_room;
@@ -174,6 +181,18 @@ void LinkDelegate::onTrackUnsubscribed(livekit::Room&, const livekit::TrackUnsub
   }).detach();
 }
 
+void AblautBridge::unpublishVideo(livekit::Room* room) {
+  if (room && video_track && video_track->publication())
+    if (auto local = room->localParticipant().lock())
+      try {
+        local->unpublishTrack(video_track->publication()->sid());
+      } catch (...) {
+      }
+  video_track.reset();
+  video_source.reset();
+  video_width = video_height = 0;
+}
+
 extern "C" {
 
 ABLAUT_API int ablaut_abi_version(void) { return ABLAUT_BRIDGE_ABI_VERSION; }
@@ -282,8 +301,16 @@ ABLAUT_API void ablaut_disconnect(AblautBridge* b, int link) {
     if (b->send_room) {
       if (auto local = b->send_room->localParticipant().lock(); local && b->send_track && b->send_track->publication())
         local->unpublishTrack(b->send_track->publication()->sid());
+      {
+        std::lock_guard<std::mutex> video(b->video_mutex);
+        b->unpublishVideo(b->send_room.get());
+      }
       b->send_room->disconnect();
       b->send_room->setDelegate(nullptr);
+    }
+    {
+      std::lock_guard<std::mutex> video(b->video_mutex);
+      b->unpublishVideo(b->send_room.get());
     }
     b->send_track.reset();
     b->send_source.reset();
@@ -319,6 +346,60 @@ ABLAUT_API void ablaut_send_frame(AblautBridge* b, const int16_t* samples, int s
   } catch (...) {
     // A dropped 10 ms frame is better than taking the host down.
   }
+}
+
+ABLAUT_API void ablaut_send_video_frame(AblautBridge* b, const uint8_t* i420, int width, int height,
+                                        int64_t timestamp_us) {
+  if (!b || !i420 || width <= 0 || height <= 0 || (width & 1) || (height & 1))
+    return;
+  std::shared_ptr<livekit::VideoSource> source;
+  {
+    std::unique_lock<std::mutex> send(b->send_mutex, std::try_to_lock);
+    if (!send.owns_lock() || !b->send_room)
+      return; // connecting or disconnecting: drop the frame
+    std::lock_guard<std::mutex> video(b->video_mutex);
+    if (!b->video_source || b->video_width != width || b->video_height != height) {
+      b->unpublishVideo(b->send_room.get());
+      try {
+        auto local = b->send_room->localParticipant().lock();
+        if (!local)
+          return;
+        auto src = std::make_shared<livekit::VideoSource>(width, height);
+        auto track = livekit::LocalVideoTrack::createLocalVideoTrack("video", src);
+        livekit::TrackPublishOptions pub;
+        pub.source = livekit::TrackSource::SOURCE_CAMERA;
+        pub.simulcast = false; // one encode per language keeps the CPU free
+        livekit::VideoEncodingOptions enc;
+        enc.max_bitrate = width * height >= 1280 * 720 ? 2'000'000 : 1'000'000;
+        enc.max_framerate = 30.0;
+        pub.video_encoding = enc;
+        local->publishTrack(track, pub);
+        b->video_source = src;
+        b->video_track = track;
+        b->video_width = width;
+        b->video_height = height;
+      } catch (const std::exception& e) {
+        b->report(ABLAUT_LINK_SEND, ABLAUT_STATE_CONNECTED, std::string("Sending audio; video failed: ") + e.what());
+        return;
+      }
+    }
+    source = b->video_source;
+  }
+  const size_t size = static_cast<size_t>(width) * height * 3 / 2;
+  livekit::VideoFrame frame(width, height, livekit::VideoBufferType::I420, std::vector<uint8_t>(i420, i420 + size));
+  try {
+    source->captureFrame(frame, timestamp_us);
+  } catch (...) {
+    // A dropped frame is better than taking the host down.
+  }
+}
+
+ABLAUT_API void ablaut_send_video_stop(AblautBridge* b) {
+  if (!b)
+    return;
+  std::lock_guard<std::mutex> send(b->send_mutex);
+  std::lock_guard<std::mutex> video(b->video_mutex);
+  b->unpublishVideo(b->send_room.get());
 }
 
 } // extern "C"
