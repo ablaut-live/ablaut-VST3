@@ -370,8 +370,8 @@ ABLAUT_API void ablaut_send_video_frame(AblautBridge* b, const uint8_t* i420, in
         pub.source = livekit::TrackSource::SOURCE_CAMERA;
         pub.simulcast = false; // one encode per language keeps the CPU free
         livekit::VideoEncodingOptions enc;
-        enc.max_bitrate = width * height >= 1280 * 720 ? 2'000'000 : 1'000'000;
-        enc.max_framerate = 30.0;
+        enc.max_bitrate = width * height >= 1280 * 720 ? 3'000'000 : 1'500'000;
+        enc.max_framerate = 60.0; // the source's rate (the Companion can halve it)
         pub.video_encoding = enc;
         local->publishTrack(track, pub);
         b->video_source = src;
